@@ -168,3 +168,53 @@ token in the source produced it - only parsed tokens carry spans.
   plain lists of strings (sequence -> list, choice -> pass-through, terminal
   -> string). The standard node vocabulary here is imposed on top, which is
   exactly what made the dual-algebra design worth testing.
+
+### Visual line layout
+
+Load the layout context when a renderer first needs it. The reader and the
+ordinary Parser package leave it unloaded.
+
+```wl
+Needs["Wolfram`Parser`Languages`WolframLanguageLayout`"]
+structure = WolframLanguageBreakStructure[boxes, "CellStyle" -> "Input"];
+lines = WolframLanguageLineLayout[structure, measure, PageWidth -> width];
+```
+
+`boxes` is a `BoxData` expression or its contents, such as the output of
+`WolframLanguageBoxes`. Styles `"Input"`, `"Output"` and `"Code"` set the
+defaults for `LineIndent`, `LineIndentMaxFraction`, `LineBreakWithin`,
+`AutoIndent`, `AutoSpacing`, `AutoMultiplicationSymbol`, `NumberMultiplier`
+and `LinebreakAdjustments`. `PageWidth` is the available content width, after
+the renderer accounts for any cell margins. `Infinity` preserves explicit
+line breaks alone.
+
+The structure is a JSON-compatible association with `version` 1. Its
+`runs` carry a zero-based `id`, a `boxPath`, a `kind`, source `text`,
+`display`, a half-open `offsetRange` in Unicode characters and a
+`measureId`. Box paths use zero-based child indices. `BoxData` has child 0,
+and `RowBox` indexes the children in its list directly. Opaque boxes such
+as fractions retain their whole-box path. The `breaks` carry a boundary
+`at` between runs, a `kind`, indentation `depth`, `treeDepth`, operator `precedence`
+and any `startDecorationId` or `endDecorationId`. Decorations are for
+drawing and carry no source text.
+
+The `measure` callback receives the full `measureItems` list once and returns
+an association keyed by measurement ID. It can supply measured advances
+directly on subsequent calls. Use one unit for all advances, including the
+`"em"` measurement and `PageWidth`. For requests with an `em` factor, the
+solver can derive the advance from `"em"` unless the renderer supplies it.
+A renderer can measure an opaque box at its original path and measure text
+fragments as ranges of a shaped run. The line result contains half-open run
+indices `from` and `to`, `breakAt`, `kind`, `indentEm`, `indent`, `width`
+including the indent, an `overflow` flag and decoration IDs. A renderer uses
+those spans for display while preserving the original boxes for editing.
+
+Pass parallel lists of structures and advance associations to
+`WolframLanguageLineLayout` to lay out all visible cells with the same
+content width in one call. A resize can reuse the structures and advances.
+The solver's break costs are shared by all renderers. Only the measurement
+callback depends on the rendering environment.
+
+`dev/check-visual-line-layout.wls` records Desktop advances and replays the
+W15 corpus. The replay separates PDF extraction failures and two-dimensional
+boxes from exact text break and indentation comparisons.
