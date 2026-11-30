@@ -96,3 +96,43 @@ VerificationTest[
     {2},
     TestID -> "A nested operator operand inherits the continuation level before its own braces"
 ]
+
+VerificationTest[
+    Module[{sources, depths},
+        sources = {
+            "firstLongOperand + secondLongOperand + thirdLongOperand",
+            "(firstLongOperand + secondLongOperand + thirdLongOperand)&",
+            "(firstLongOperand + secondLongOperand + thirdLongOperand)[argument]",
+            "(firstLongFunction @* secondLongFunction /* thirdLongFunction &)[argument]"
+        };
+        depths[source_] := With[{ir = WolframLanguageBreakStructure[
+            Wolfram`Parser`Languages`WolframLanguage`WolframLanguageBoxes[source]]},
+            #["depth"] & /@ Select[ir["breaks"], #["kind"] === "Operator" &]];
+        depths /@ sources
+    ],
+    {{1, 1}, {3, 3}, {3, 3}, {5, 4}},
+    TestID -> "Pure functions and computed heads inherit the W15 continuation levels"
+]
+
+VerificationTest[
+    Module[{ir, compact, wrapped},
+        ir = WolframLanguageBreakStructure[Wolfram`Parser`Languages`WolframLanguage`WolframLanguageBoxes[
+            "Module[{alphaLongName,betaLongName,gammaLongName},a=1;b=2;c=3]"]];
+        compact = WolframLanguageLineLayout[ir, layoutTestMeasure, PageWidth -> 500];
+        wrapped = WolframLanguageLineLayout[ir, layoutTestMeasure, PageWidth -> 200];
+        {Length[compact], Count[(#["kind"] & /@ wrapped), "Semicolon"]}
+    ],
+    {1, 2},
+    TestID -> "Only a wrapped compound favors ending lines at its statement separators"
+]
+
+VerificationTest[
+    Module[{ir, lines},
+        ir = WolframLanguageBreakStructure[Wolfram`Parser`Languages`WolframLanguage`WolframLanguageBoxes[
+            "a=firstLongValue;b=secondLongValue;c=thirdLongValue; "]];
+        lines = WolframLanguageLineLayout[ir, layoutTestMeasure, PageWidth -> 145];
+        {Length[lines], Last[lines]["kind"], layoutTestText[ir, Last[lines]]}
+    ],
+    {3, "End", "c=thirdLongValue;"},
+    TestID -> "A trailing semicolon and spacing do not add an empty visual line"
+]
