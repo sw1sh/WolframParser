@@ -87,6 +87,8 @@ PacletObject[<|
                 "Wolfram`Parser`Languages`XML`XMLRead",
                 "Wolfram`Parser`Languages`XML`XMLGrammar",
                 "Wolfram`Parser`Languages`XML`XMLEBNF",
+                "Wolfram`Parser`Languages`HTML`HTMLRead",
+                "Wolfram`Parser`Languages`HTML`HTMLMetaCharset",
                 "Wolfram`Parser`Languages`Calculator`CalculatorAST",
                 "Wolfram`Parser`Languages`Calculator`CalculatorEval",
                 "Wolfram`Parser`Languages`Calculator`CalculatorGrammar",

@@ -1,0 +1,503 @@
+AMP;	38
+Afr;	120068
+Alpha;	913
+Aopf;	120120
+ApplyFunction;	8289
+Ascr;	119964
+Beta;	914
+Bfr;	120069
+Bopf;	120121
+COPY;	169
+CapitalDifferentialD;	8517
+Chi;	935
+Copf;	8450
+Cross;	10799
+Cscr;	119966
+DD;	8517
+Dfr;	120071
+DifferentialD;	8518
+Dopf;	120123
+Dscr;	119967
+Efr;	120072
+Eopf;	120124
+Epsilon;	917
+Equal;	10869
+Eta;	919
+ExponentialE;	8519
+Ffr;	120073
+Fopf;	120125
+GT;	62
+Gfr;	120074
+Gopf;	120126
+Gscr;	119970
+Hopf;	8461
+ImaginaryI;	8520
+InvisibleComma;	8291
+Iopf;	120128
+Iota;	921
+Jfr;	120077
+Jopf;	120129
+Jscr;	119973
+Kappa;	922
+Kfr;	120078
+Kopf;	120130
+Kscr;	119974
+LT;	60
+Lang;	10218
+LeftAngleBracket;	10216
+LeftDoubleBracket;	10214
+Lfr;	120079
+Lopf;	120131
+Mfr;	120080
+Mopf;	120132
+Mu;	924
+NegativeMediumSpace;	8203
+NegativeThickSpace;	8203
+NegativeThinSpace;	8203
+NegativeVeryThinSpace;	8203
+Nfr;	120081
+NoBreak;	8288
+Nopf;	8469
+NotEqualTilde;	8770 824
+NotGreaterFullEqual;	8807 824
+NotGreaterSlantEqual;	10878 824
+NotHumpDownHump;	8782 824
+NotHumpEqual;	8783 824
+NotLeftTriangleBar;	10703 824
+NotLessSlantEqual;	10877 824
+NotNestedGreaterGreater;	10914 824
+NotNestedLessLess;	10913 824
+NotPrecedesEqual;	10927 824
+NotRightTriangleBar;	10704 824
+NotSquareSubset;	8847 824
+NotSquareSuperset;	8848 824
+NotSucceedsEqual;	10928 824
+Nscr;	119977
+Nu;	925
+Ofr;	120082
+Omicron;	927
+Oopf;	120134
+Oscr;	119978
+OverBar;	8254
+OverBrace;	9182
+OverParenthesis;	9180
+Pfr;	120083
+Popf;	8473
+Pscr;	119979
+QUOT;	34
+Qfr;	120084
+Qopf;	8474
+Qscr;	119980
+REG;	174
+Rang;	10219
+Rho;	929
+RightAngleBracket;	10217
+RightDoubleBracket;	10215
+Ropf;	8477
+RuleDelayed;	10740
+Sfr;	120086
+Sopf;	120138
+Sscr;	119982
+TRADE;	8482
+Tau;	932
+Tfr;	120087
+ThickSpace;	8287 8202
+Topf;	120139
+Tscr;	119983
+Ufr;	120088
+UnderBar;	95
+UnderBrace;	9183
+UnderParenthesis;	9181
+Uopf;	120140
+Uscr;	119984
+VerticalSeparator;	10072
+Vfr;	120089
+Vopf;	120141
+Vscr;	119985
+Wfr;	120090
+Wopf;	120142
+Wscr;	119986
+Xfr;	120091
+Xopf;	120143
+Xscr;	119987
+Yfr;	120092
+Yopf;	120144
+Yscr;	119988
+ZeroWidthSpace;	8203
+Zeta;	918
+Zopf;	8484
+Zscr;	119989
+af;	8289
+afr;	120094
+alefsym;	8501
+amp;	38
+angst;	197
+aopf;	120146
+apos;	39
+ascr;	119990
+bbrktbrk;	9142
+bdquo;	8222
+bfr;	120095
+bopf;	120147
+bscr;	119991
+bsolhsub;	10184
+cfr;	120096
+complexes;	8450
+copf;	120148
+crarr;	8629
+cscr;	119992
+dd;	8518
+dfr;	120097
+dopf;	120149
+dscr;	119993
+ee;	8519
+efr;	120098
+elinters;	9191
+eopf;	120150
+epsilon;	949
+epsiv;	1013
+euro;	8364
+exponentiale;	8519
+ffr;	120099
+fjlig;	102 106
+fltns;	9649
+fopf;	120151
+frasl;	8260
+fscr;	119995
+gfr;	120100
+gopf;	120152
+gt;	62
+hfr;	120101
+hopf;	120153
+hscr;	119997
+ic;	8291
+ifr;	120102
+ii;	8520
+imped;	437
+infintie;	10717
+integers;	8484
+iopf;	120154
+iscr;	119998
+jfr;	120103
+jmath;	567
+jopf;	120155
+jscr;	119999
+kfr;	120104
+kopf;	120156
+kscr;	120000
+lang;	10216
+langle;	10216
+lbbrk;	10098
+lfr;	120105
+loang;	10220
+lobrk;	10214
+lopf;	120157
+lrm;	8206
+lsaquo;	8249
+lscr;	120001
+lt;	60
+mfr;	120106
+mopf;	120158
+mscr;	120002
+naturals;	8469
+nbump;	8782 824
+nbumpe;	8783 824
+nesim;	8770 824
+nfr;	120107
+ngeqslant;	10878 824
+nges;	10878 824
+nleqslant;	10877 824
+nles;	10877 824
+nopf;	120159
+notinE;	8953 824
+npre;	10927 824
+npreceq;	10927 824
+nsce;	10928 824
+nscr;	120003
+nsucceq;	10928 824
+ofr;	120108
+ohm;	937
+oline;	8254
+omicron;	959
+oopf;	120160
+pfr;	120109
+phi;	966
+phiv;	981
+popf;	120161
+primes;	8473
+pscr;	120005
+qfr;	120110
+qopf;	120162
+qscr;	120006
+quaternions;	8461
+quot;	34
+race;	8765 817
+rang;	10217
+rangle;	10217
+rationals;	8474
+rbbrk;	10099
+reals;	8477
+rfr;	120111
+rlm;	8207
+roang;	10221
+robrk;	10215
+ropf;	120163
+rsaquo;	8250
+rscr;	120007
+sbquo;	8218
+sfr;	120112
+sfrown;	8994
+sigmaf;	962
+sopf;	120164
+sscr;	120008
+ssmile;	8995
+straightepsilon;	1013
+strns;	175
+suphsol;	10185
+tfr;	120113
+thetasym;	977
+thksim;	8764
+topf;	120165
+trpezium;	9186
+tscr;	120009
+ufr;	120114
+uopf;	120166
+upsih;	978
+uscr;	120010
+varepsilon;	1013
+varphi;	981
+vfr;	120115
+vopf;	120167
+vscr;	120011
+wfr;	120116
+wopf;	120168
+wscr;	120012
+xfr;	120117
+xopf;	120169
+xscr;	120013
+yfr;	120118
+yopf;	120170
+yscr;	120014
+zfr;	120119
+zopf;	120171
+zscr;	120015
+zwj;	8205
+zwnj;	8204
+AElig
+AMP
+Aacute
+Acirc
+Agrave
+Aring
+Atilde
+Auml
+COPY
+Ccedil
+ETH
+Eacute
+Ecirc
+Egrave
+Euml
+GT
+Iacute
+Icirc
+Igrave
+Iuml
+LT
+Ntilde
+Oacute
+Ocirc
+Ograve
+Oslash
+Otilde
+Ouml
+QUOT
+REG
+THORN
+Uacute
+Ucirc
+Ugrave
+Uuml
+Yacute
+aacute
+acirc
+acute
+aelig
+agrave
+amp
+aring
+atilde
+auml
+brvbar
+ccedil
+cedil
+cent
+copy
+curren
+deg
+divide
+eacute
+ecirc
+egrave
+eth
+euml
+frac12
+frac14
+frac34
+gt
+iacute
+icirc
+iexcl
+igrave
+iquest
+iuml
+laquo
+lt
+macr
+micro
+middot
+nbsp
+not
+ntilde
+oacute
+ocirc
+ograve
+ordf
+ordm
+oslash
+otilde
+ouml
+para
+plusmn
+pound
+quot
+raquo
+reg
+sect
+shy
+sup1
+sup2
+sup3
+szlig
+thorn
+times
+uacute
+ucirc
+ugrave
+uml
+uuml
+yacute
+yen
+yuml
+-Aacgr
+-Agr
+-Bgr
+-Dgr
+-EEacgr
+-EEgr
+-Eacgr
+-Egr
+-Ggr
+-Iacgr
+-Idigr
+-Igr
+-KHgr
+-Kgr
+-Lgr
+-Mgr
+-Ngr
+-OHacgr
+-OHgr
+-Oacgr
+-Ogr
+-PHgr
+-PSgr
+-Pgr
+-Rgr
+-Sgr
+-THgr
+-Tgr
+-Uacgr
+-Udigr
+-Ugr
+-Xgr
+-Zgr
+-aacgr
+-agr
+-b.Delta
+-b.Gamma
+-b.Gammad
+-b.Lambda
+-b.Omega
+-b.Phi
+-b.Pi
+-b.Psi
+-b.Sigma
+-b.Theta
+-b.Upsilon
+-b.Xi
+-b.alpha
+-b.beta
+-b.chi
+-b.delta
+-b.epsi
+-b.epsiv
+-b.eta
+-b.gamma
+-b.gammad
+-b.iota
+-b.kappa
+-b.kappav
+-b.lambda
+-b.mu
+-b.nu
+-b.omega
+-b.phis
+-b.phiv
+-b.pi
+-b.piv
+-b.psi
+-b.rho
+-b.rhov
+-b.sigma
+-b.sigmav
+-b.tau
+-b.thetas
+-b.thetav
+-b.upsi
+-b.xi
+-b.zeta
+-bgr
+-dgr
+-eacgr
+-eeacgr
+-eegr
+-egr
+-ggr
+-iacgr
+-idiagr
+-idigr
+-igr
+-kgr
+-khgr
+-lgr
+-mgr
+-ngr
+-oacgr
+-ogr
+-ohacgr
+-ohgr
+-pgr
+-phgr
+-psgr
+-rgr
+-sfgr
+-sgr
+-tgr
+-thgr
+-uacgr
+-udiagr
+-udigr
+-ugr
+-xgr
+-zgr
