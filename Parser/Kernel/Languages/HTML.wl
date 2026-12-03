@@ -75,11 +75,13 @@ namedReference[text_, start_, attribute_] := Module[{end = start, name, value, t
 		If[value =!= None, Return[{value, end + 1}]]
 	];
 	(* The longest legacy name with an optional semicolon has six letters. *)
-	For[end = Min[end, start + 6], end > start, --end,
+	end = Min[end, start + 6];
+	While[end > start,
 		value = Lookup[Last[tables], StringTake[text, {start, end - 1}], None];
 		If[value =!= None,
 			Return[If[attribute && (asciiAlphanumericQ[at[end]] || at[end] === 61), None, {value, end}]]
-		]
+		];
+		--end
 	];
 	None
 ]
@@ -296,11 +298,12 @@ openElement[name_, attrs_] := Module[{id = ++$nextNode},
 	AppendTo[$stack, {name, attrs, id}]
 ]
 popThrough[index_] := ($stack = Take[$stack, index - 1])
-stackIndex[tags_, boundary_: {}] := Module[{index, name},
-	For[index = Length[$stack], index >= 2, --index,
+stackIndex[tags_, boundary_: {}] := Module[{index = Length[$stack], name},
+	While[index >= 2,
 		name = $stack[[index, 1]];
 		If[MemberQ[tags, name], Return[index]];
-		If[MemberQ[boundary, name], Break[]]
+		If[MemberQ[boundary, name], Break[]];
+		--index
 	];
 	None
 ]
