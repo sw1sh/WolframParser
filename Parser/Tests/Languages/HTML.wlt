@@ -131,3 +131,14 @@ VerificationTest[
 	None,
 	TestID -> "html: prescan is limited to the first 1024 bytes"
 ]
+
+VerificationTest[
+	HTMLRead["<body><p title='a<b'>before<<span>after</span></p>" <>
+		"<script>var x='<p>';</script><!--><p>end</p></body>"][[2, 3, 1, 3]],
+	{
+		XMLElement["p", {"title" -> "a<b"}, {"before<", XMLElement["span", {}, {"after"}]}],
+		XMLElement["script", {}, {"var x='<p>';"}],
+		XMLElement["p", {}, {"end"}]
+	},
+	TestID -> "html: delimiter scanning across quoted attributes, raw text and malformed markup"
+]

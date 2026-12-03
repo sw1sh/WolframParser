@@ -110,8 +110,8 @@ decodeReferences[text_String, attribute_: False] := Module[{positions, start = 1
 
 at[index_] := If[1 <= index <= $length, $codes[[index]], -1]
 slice[start_, end_] := If[start < end, StringTake[$source, {start, end - 1}], ""]
-skipSpace[] := While[MemberQ[$htmlSpace, at[$cursor]], ++$cursor]
-advanceTo[stops_] := While[$cursor <= $length && ! MemberQ[stops, at[$cursor]], ++$cursor]
+skipSpace[] := While[$cursor <= $length && MemberQ[$htmlSpace, $codes[[$cursor]]], ++$cursor]
+advanceTo[stops_] := While[$cursor <= $length && ! MemberQ[stops, $codes[[$cursor]]], ++$cursor]
 startsWith[text_] := $cursor + StringLength[text] - 1 <= $length && slice[$cursor, $cursor + StringLength[text]] === text
 $tagEnd = Join[$htmlSpace, {47, 62}]
 $attributeEnd = Join[$tagEnd, {61}]
@@ -120,15 +120,26 @@ $void = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "me
 $rawText = {"script", "style", "xmp", "iframe", "noembed", "noframes"}
 $rcdata = {"title", "textarea"}
 
+(* Text can jump to the next markup candidate. Tag and raw-text checks still
+   decide whether a less-than sign begins markup. The scan cursor only moves
+   forward, so each position is visited once. *)
+anglePositions[source_String] := Append[First /@ StringPosition[source, "<"], StringLength[source] + 1]
+
+advanceText[] := (
+	While[$angles[[$angleIndex]] < $cursor, ++$angleIndex];
+	$cursor = $angles[[$angleIndex]]
+)
+
 tokenize[source_String, emit_] := Block[
-	{$source = source, $codes = ToCharacterCode[source], $length = StringLength[source], $cursor = 1, $emit = emit},
+	{$source = source, $codes = ToCharacterCode[source], $length = StringLength[source], $cursor = 1, $emit = emit,
+		$angles = anglePositions[source], $angleIndex = 1},
 	While[$cursor <= $length,
 		If[at[$cursor] === 60, readMarkup[], readTextToken[]]
 	]
 ]
 
 readTextToken[] := With[{start = $cursor},
-	advanceTo[{60}];
+	advanceText[];
 	$emit["text", decodeReferences[slice[start, $cursor]]]
 ]
 
@@ -144,9 +155,12 @@ readMarkup[] := Which[
 ]
 
 readComment[] := Module[{start = $cursor, end},
-	While[$cursor <= $length && ! startsWith["-->"] && ! startsWith["--!>"],
-		If[$cursor === start && (at[$cursor] === 62 || startsWith["->"]), Break[]];
-		++$cursor
+	If[at[$cursor] =!= 62,
+		While[$cursor <= $length,
+			advanceTo[{45}];
+			If[startsWith["-->"] || startsWith["--!>"] || $cursor === start && startsWith["->"], Break[]];
+			If[$cursor <= $length, ++$cursor]
+		]
 	];
 	end = $cursor;
 	$cursor += Which[startsWith["-->"], 3, startsWith["--!>"], 4, startsWith["->"], 2, at[$cursor] === 62, 1, True, 0];
@@ -192,16 +206,18 @@ readDoctypeIdentifier[] := Module[{start, quote},
 readTag[closing_] := Module[{start = $cursor, name, attrs, selfClosing = False},
 	advanceTo[$tagEnd];
 	name = ToLowerCase[slice[start, $cursor]];
-	attrs = First[Last[Reap[
-		While[$cursor <= $length,
-			skipSpace[];
-			Which[
-				at[$cursor] === 62, Break[],
-				at[$cursor] === 47, ++$cursor; If[at[$cursor] === 62, selfClosing = True; Break[]],
-				$cursor <= $length, Sow[readAttribute[]]
+	attrs = If[at[$cursor] === 62, {},
+		First[Last[Reap[
+			While[$cursor <= $length,
+				skipSpace[];
+				Which[
+					at[$cursor] === 62, Break[],
+					at[$cursor] === 47, ++$cursor; If[at[$cursor] === 62, selfClosing = True; Break[]],
+					$cursor <= $length, Sow[readAttribute[]]
+				]
 			]
-		]
-	]], {}];
+		]], {}]
+	];
 	If[$cursor > $length, Return[]];
 	++$cursor;
 	If[closing,
@@ -228,14 +244,17 @@ readAttribute[] := Module[{start = $cursor, name, value, quote},
 		advanceTo[$unquotedEnd];
 		slice[start, $cursor]
 	];
-	name -> decodeReferences[StringTrim[StringReplace[value, Repeated[$htmlWhitespace] -> " "], $htmlWhitespace ..], True]
+	name -> decodeReferences[
+		If[StringFreeQ[value, $htmlWhitespace], value, StringTrim[StringReplace[value, Repeated[$htmlWhitespace] -> " "], $htmlWhitespace ..]],
+		True
+	]
 ]
 
 readRawText[name_] := Module[{start = $cursor, endPrefix = "</" <> name, width = StringLength[name] + 2, value},
 	If[name === "plaintext",
 		$cursor = $length + 1,
 		While[$cursor <= $length,
-			advanceTo[{60}];
+			advanceText[];
 			If[$cursor + width <= $length && at[$cursor + 1] === 47 && MemberQ[$tagEnd, at[$cursor + width]] &&
 				ToLowerCase[slice[$cursor, $cursor + width]] === endPrefix, Break[]];
 			If[$cursor <= $length, ++$cursor]
