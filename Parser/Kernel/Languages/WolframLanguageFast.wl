@@ -2063,7 +2063,32 @@ $fastProgramDeclaration = FunctionDeclaration[fastProgram,
 	Function[{pgCodes, pgClasses, pgOp1, pgOp2, pgOp3, pgLongOps, pgSpecial, pgKindSpecs, pgOpSpecs, pgLedParams, pgSpecs, pgPrefix,
 			pgGroups, pgIntegrals, pgSpecialOps, pgHeads, pgKeys, pgNewlineNames
 	},
-		Native`UncheckedBlock[Module[{n = Length[pgCodes] - 3, lexed, prog, lines, flat, params, out, i = 1, status = 0},
+		fastProgramLines[pgCodes, pgClasses, pgOp1, pgOp2, pgOp3, pgLongOps, pgSpecial, pgKindSpecs, pgOpSpecs, pgLedParams, pgSpecs, pgPrefix,
+			pgGroups, pgIntegrals, pgSpecialOps, pgHeads, pgKeys, pgNewlineNames, 0
+		]
+	]
+]
+
+(* fastProgram's program, and with keep 1 the lines of its parts after it: for each row fastLines
+	gives, the parts' and the end's, its kind, where its line begins and where the line after it
+	does, positions of the source, three integers a row; the parts' rows are the program's, in
+	order, and the end's the last. A reader of a stream moves past a statement's line by them, which
+	the program, whose leaves end before a statement's closing brackets, its comments and its line's
+	end, does not give. *)
+$fastProgramLinesDeclaration = FunctionDeclaration[fastProgramLines,
+	Typed[{"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "MachineInteger"
+	} ->
+		"PackedArray"::["MachineInteger", 1]
+	] @
+	Function[{pgCodes, pgClasses, pgOp1, pgOp2, pgOp3, pgLongOps, pgSpecial, pgKindSpecs, pgOpSpecs, pgLedParams, pgSpecs, pgPrefix,
+			pgGroups, pgIntegrals, pgSpecialOps, pgHeads, pgKeys, pgNewlineNames, pgKeep
+	},
+		Native`UncheckedBlock[Module[{n = Length[pgCodes] - 3, lexed, prog, lines, flat, params, out, i = 1, status = 0, rows = 0, m = 0, kept},
 			(* codes that do not end in three zeros are the stages' to read *)
 			If[n < 0, status = 2, If[pgCodes[[n + 1]] != 0 || pgCodes[[n + 2]] != 0 || pgCodes[[n + 3]] != 0, status = 2]];
 			While[ i <= n,
@@ -2090,7 +2115,21 @@ $fastProgramDeclaration = FunctionDeclaration[fastProgram,
 			];
 			flat = If[status == 0, fastWhole[prog, lexed, lines], Table[0, {3}]];
 			If[status == 0 && flat[[3 + flat[[2]]]] > 0, status = 1];
-			If[status == 0, flat, out = Table[0, {1}]; out[[1]] = status; out]
+			(* Ifs, not a Which, whose arrays B0 does not type *)
+			If[status != 0, out = Table[0, {1}]; out[[1]] = status; out,
+				If[pgKeep == 1,
+					rows = lines[[1]]; m = Length[flat];
+					kept = Native`UncheckedArray[0, m + 3 rows];
+					i = 1; While[i <= m, kept[[i]] = flat[[i]]; i++];
+					i = 1;
+					While[ i <= rows,
+						kept[[m + 3 i - 2]] = lines[[3 + 9 (i - 1)]]; kept[[m + 3 i - 1]] = lines[[4 + 9 (i - 1)]]; kept[[m + 3 i]] = lines[[5 + 9 (i - 1)]];
+						i++
+					];
+					kept,
+					flat
+				]
+			]
 		]]
 	]
 ]
@@ -2135,6 +2174,51 @@ $fastProgramTextDeclaration = FunctionDeclaration[fastProgramText,
 (* the typed program run here: the definition a compiler of typed code gave fastProgramText, where
 	one did; else None, and flatProgram reads by the stages, each compiled on its own *)
 fastProgramTextFunction := fastProgramTextFunction = If[DownValues[fastProgramText] =!= {} || OwnValues[fastProgramText] =!= {}, fastProgramText, None]
+
+(* The program of a source string and the lines of its parts, typed code: fastProgramText's array,
+	then the lines fastProgramLines keeps, three integers for each part and for the end -> {0, the
+	program's length, the program, the parts, the n codes of the source, then the rows}, or
+	fastProgram's {1} or {2}. *)
+$fastProgramLinesTextDeclaration = FunctionDeclaration[fastProgramLinesText,
+	Typed[{"String", "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1],
+		"PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1], "PackedArray"::["MachineInteger", 1]
+	} ->
+		"PackedArray"::["MachineInteger", 1]
+	] @
+	Function[{plText, plClasses, plOp1, plOp2, plOp3, plLongOps, plSpecial, plKindSpecs, plOpSpecs, plLedParams, plSpecs, plPrefix,
+			plGroups, plIntegrals, plSpecialOps, plHeads, plKeys, plNewlineNames
+	},
+		Native`UncheckedBlock[Module[{codes, n = 0, padded, kept, out, m = 0, rows = 0, i = 1},
+			codes = ToCharacterCode[plText];
+			n = Length[codes];
+			padded = Native`UncheckedArray[0, n + 3];
+			While[i <= n, padded[[i]] = codes[[i]]; i++];
+			padded[[n + 1]] = 0; padded[[n + 2]] = 0; padded[[n + 3]] = 0;
+			kept = fastProgramLines[padded, plClasses, plOp1, plOp2, plOp3, plLongOps, plSpecial, plKindSpecs, plOpSpecs, plLedParams, plSpecs, plPrefix,
+				plGroups, plIntegrals, plSpecialOps, plHeads, plKeys, plNewlineNames, 1
+			];
+			If[ kept[[1]] != 0, kept,
+				(* the program's parts but the end, and the end, each a row of three after the program *)
+				rows = kept[[5 + kept[[2]]]] + 1;
+				m = Length[kept] - 3 rows;
+				out = Native`UncheckedArray[0, m + n + 3 rows];
+				i = 1; While[i <= m, out[[i]] = kept[[i]]; i++];
+				i = 1; While[i <= n, out[[m + i]] = codes[[i]]; i++];
+				i = 1; While[i <= 3 rows, out[[m + n + i]] = kept[[m + i]]; i++];
+				out
+			]
+		]]
+	]
+]
+
+(* the typed program with its lines run here, where a compiler of typed code gave fastProgramLinesText
+	a definition; else None *)
+fastProgramLinesTextFunction := fastProgramLinesTextFunction =
+	If[DownValues[fastProgramLinesText] =!= {} || OwnValues[fastProgramLinesText] =!= {}, fastProgramLinesText, None]
 
 (* Whether a source reads, typed code that lexes and parses its codes in one call, as SyntaxQ asks:
 	the source and the tables fastProgram takes after the codes -> 0 where the lexer reads it to its

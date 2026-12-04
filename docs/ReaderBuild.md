@@ -69,6 +69,14 @@ program with the fewest evaluation steps from
 leaves and `r` rows, and the codes are the rest: a leaf's text is the codes from its start to the
 one before its end. `WolframLanguageProgram` gives the same program as its three arrays.
 
+`fastProgramLinesText` gives `fastProgramText`'s array with the lines of the parts after the codes:
+for each part and then for the end, its kind (1 a statement, 2 a `Null`, 6 the end), where its line begins
+and where the line after it does, three integers a row, as `fastLines` gives them and
+`WolframLanguageHeldNext`'s rows hold them. A reader of a stream moves past a statement's line by
+them: the program's leaves end before a statement's closing brackets, its comments and its line's
+end. `fastProgram` is `fastProgramLines` with a last argument of 0; with 1 it gives the rows after
+the program.
+
 A builder reads the rows in turn, each a statement's, which builds its instructions over its leaves, the statement's names made then, in the contexts the statements
 before it left. Instruction 28 reads the codes too. The parts are those `WolframLanguageHeldNext`
 gives, each with no warning; `dev/check-reader-program.wls` holds the two to each other on the
