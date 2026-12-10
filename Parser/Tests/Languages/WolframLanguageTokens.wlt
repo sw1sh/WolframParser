@@ -252,7 +252,8 @@ wlKeptPositions[kept_] := Normal[wlPrivate["keptAt"][kept, Range[Last[kept]]]]
 VerificationTest[
     Select[Join[ByteArrayToString[ReadByteArray[#], "UTF-8"] & /@ Select[wlCorpus, StringEndsQ[#, ".wl"] &],
         {"a\\:03b1 + \"\\:03b1\" (* \\:03b1 *) \\.41\\|01F600 \\:zzzz \\\n b", "x\\\r\n  y \\\n\\\n z\"\\\n\"", "\\\n", "a\\\n", "\\\na", "f[\\\n]\\\n",
-            "\\|110000 \\|10ffff \\.4", "(* \\( \\:0041 *) \\:0041 \"\\\"\\:0041\" \\:0041"}],
+            "\\|110000 \\|10ffff \\.4", "(* \\( \\:0041 *) \\:0041 \"\\\"\\:0041\" \\:0041",
+            "\\:005c!\\(x\\) \\.5c \\|00005c \\:0022a\\:0022 \\.22"}],
         !wlSourceSame[#] &] // Length,
     0,
     TestID -> "tokens: the line continuations and the character escapes are read as the readers read them"]

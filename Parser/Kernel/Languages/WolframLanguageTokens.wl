@@ -324,7 +324,7 @@ fastTokenGroupsFunction := fastTokenGroupsFunction = typedFunction[fastTokenGrou
 (* The character escapes of a source outside its strings and comments, as escapeSpans reads them,
 	typed code over its codes: {count, then for each its first character, its last and the code of
 	the character its hexadecimal digits name}. A \: has four digits, a \. two and a \| six, and
-	the code they name is at most 1114111. *)
+	the code they name is at most 1114111; one of a \ or a " stays as written. *)
 $fastTokenEscapesDeclaration = FunctionDeclaration[fastTokenEscapes,
 	Typed[{"PackedArray"::["MachineInteger", 1]} -> "PackedArray"::["MachineInteger", 1]] @
 	Function[{teCodes},
@@ -364,7 +364,7 @@ $fastTokenEscapesDeclaration = FunctionDeclaration[fastTokenEscapes,
 							];
 							If[value > 1114111, ok = 0]
 						];
-						If[ ok == 1,
+						If[ ok == 1 && value != 92 && value != 34,
 							out[[3 count + 2]] = at; out[[3 count + 3]] = at + 1 + width; out[[3 count + 4]] = value;
 							count++; at = at + 2 + width,
 							at += 2

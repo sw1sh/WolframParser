@@ -562,6 +562,24 @@ Scan[
         {c[[2]], c[[2]]},
         TestID -> "wl escape, reader and grammar: " <> c[[1]]]],
     $wlEscapes]
+(* an escape that names a \ or a " begins no escape and no string, as Wolfram 15 refuses it: the
+   source does not read, by the reader, by the grammar and by the syntax test, and \:005c! is no
+   linear syntax; a string keeps the escape's character *)
+VerificationTest[
+    Map[
+        Function[s, {
+            FailureQ[WolframLanguageHeld[s]],
+            Block[{Wolfram`Parser`Languages`WolframLanguage`Private`$fastHeldReader = False}, FailureQ[WolframLanguageHeld[s]]],
+            WolframLanguageSyntaxQ[s]
+        }],
+        {"\\:005c!\\(\\*f[]\\)", "\\.5c!\\(x\\)", "\\|00005c!\\(x\\)", "\\134!\\(x\\)", "f[\\:005c(x\\)]", "\\:005c[Alpha]", "\\:0022abc\\:0022", "\\042abc\\042"}
+    ],
+    ConstantArray[{True, True, False}, 8],
+    TestID -> "wl escape: one that names a \\ or a \" begins no escape and no string"]
+VerificationTest[
+    WolframLanguageHeld["{\"\\:005c!\\042\", \\:0028a\\:0029}"],
+    {HoldComplete[{"\\!\"", a}]},
+    TestID -> "wl escape: a string keeps the character of an escape that names a \\ or a \""]
 
 (* === a source: newlines end expressions outside brackets, comments are whitespace === *)
 VerificationTest[

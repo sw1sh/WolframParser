@@ -18,12 +18,15 @@ Begin["Wolfram`Parser`Languages`WolframLanguage`Private`"]
 
 (* A \:xxxx, \.xx or \|xxxxxx outside a string and a comment is the character its hexadecimal
 	digits name, as Wolfram 15's reader reads it before it reads tokens: a letter of a name or of a
-	file, an operator, a bracket. The spans {first, last} of them in s, each with its character. The
-	scan's state is continuationSpans's, its found the escapes. *)
+	file, an operator, a bracket. But a \ or a " that an escape names begins no escape and no string:
+	the escape stays as written, where the lexer stops, as Wolfram 15 refuses it, so that
+	\:005c!\(...\) is no linear syntax and \:0022 opens no string. The spans {first, last} of them
+	in s, each with its character. The scan's state is continuationSpans's, its found the escapes. *)
 (* The character escapes of a source, as escapeSpans reads them, typed code over its codes:
 	{m, first1, last1, code1, ..., firstm, lastm, codem} for its m escapes \:hhhh, \.hh and \|hhhhhh
 	whose hexadecimal digits name a character, and \ooo of three octal digits, outside its strings
-	and comments, each its first and last code and the code of its character. In a string a \ escapes the character after it; in a
+	and comments, each its first and last code and the code of its character, but those of a \ or a
+	", which stay as written. In a string a \ escapes the character after it; in a
 	comment (* and *) nest and \( escapes its parenthesis; in code a \ that begins no such escape
 	escapes the character after it. A first pass counts the escapes and a second writes them. *)
 $fastCharacterEscapesDeclaration = FunctionDeclaration[fastCharacterEscapes,
@@ -76,11 +79,11 @@ $fastCharacterEscapesDeclaration = FunctionDeclaration[fastCharacterEscapes,
 							Which[
 								c == 34, mode = -1; at++,
 								c == 40 && at < n && ceCodes[[at + 1]] == 42, mode = 1; at += 2,
-								width > 0,
+								width > 0 && code != 92 && code != 34,
 									count++;
 									If[pass == 2, out[[3 count - 1]] = at; out[[3 count]] = at + 1 + width; out[[3 count + 1]] = code];
 									at += 2 + width,
-								octal == 1,
+								octal == 1 && code != 92 && code != 34,
 									count++;
 									If[pass == 2, out[[3 count - 1]] = at; out[[3 count]] = at + 3; out[[3 count + 1]] = code];
 									at += 4,
@@ -129,11 +132,11 @@ escapeStep[{codes_List, at_Integer, 0, escapes_List}] := Which[
 		{codes, at + 1, -1, escapes},
 	pairAtQ[codes, at, 40, 42],
 		{codes, at + 2, 1, escapes},
-	codes[[at]] === 92 && escapeWidth[codes, at] > 0,
+	codes[[at]] === 92 && escapeWidth[codes, at] > 0 && readCharacterQ[Last[escapeOf[codes, at, escapeWidth[codes, at]]]],
 		{codes, at + 2 + escapeWidth[codes, at], 0, {escapeOf[codes, at, escapeWidth[codes, at]], escapes}},
 	(* \ooo, three octal digits: the character of that code, \101 an A *)
-	codes[[at]] === 92 && octalEscapeQ[codes, at],
-		{codes, at + 4, 0, {{{at, at + 3}, FromCharacterCode[FromDigits[FromCharacterCode[Take[codes, {at + 1, at + 3}]], 8]]}, escapes}},
+	codes[[at]] === 92 && octalEscapeQ[codes, at] && readCharacterQ[octalCharacter[codes, at]],
+		{codes, at + 4, 0, {{{at, at + 3}, octalCharacter[codes, at]}, escapes}},
 	(* a \ and the character it escapes *)
 	codes[[at]] === 92,
 		{codes, at + 2, 0, escapes},
@@ -148,6 +151,14 @@ there."
 escapeWidth[codes_List, at_Integer] := With[{width = If[at < Length[codes], Switch[codes[[at + 1]], 58, 4, 46, 2, 124, 6, _, 0], 0]},
 	If[width > 0 && at + 1 + width <= Length[codes] && hexadecimalCodeQ[Take[codes, {at + 2, at + 1 + width}]], width, 0]
 ]
+
+octalCharacter::usage = "octalCharacter[codes, at] gives the character of the three octal digits after the \\ at at."
+octalCharacter[codes_List, at_Integer] := FromCharacterCode[FromDigits[FromCharacterCode[Take[codes, {at + 1, at + 3}]], 8]]
+
+(* the character of an escape the reader reads before tokens: none that would begin an escape or a
+	string *)
+readCharacterQ::usage = "readCharacterQ[c] is True for the character of an escape outside a string that is read as that character."
+readCharacterQ[c_String] := c =!= "\\" && c =!= "\""
 
 octalEscapeQ::usage = "octalEscapeQ[codes, at] is True where three octal digits follow the \\ at at."
 octalEscapeQ[codes_List, at_Integer] := at + 3 <= Length[codes] && AllTrue[Take[codes, {at + 1, at + 3}], 48 <= # <= 55 &]
