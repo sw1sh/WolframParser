@@ -590,8 +590,25 @@ heldCall[HoldComplete[h_], args_List] :=
 	kernel's reader for an expression. Nothing else makes a symbol without
 	evaluating it, since Symbol[name] gives the symbol's value; the name is
 	one the grammar has read whole, and it is read under HoldComplete. A
-	kernel with a primitive that interns a name gives it here instead. *)
-heldName[name_String] := ToExpression[name, InputForm, HoldComplete]
+	kernel with a primitive that interns a name gives it here instead.
+	A name that holds a character of linear syntax's escapes, \! \( \* and
+	the rest, as a notebook keeps them, is no symbol's: the kernel's reader
+	would read it as the linear syntax the characters stand for and make
+	its boxes, evaluating each \* among them. It is read here as its
+	spelling with backslashes is, its groups as boxes alone, LinearBoxes of
+	them after a \!: the one expression the fast reader, which reads
+	linear syntax, reads that spelling as, else $Failed. The spelling
+	holds none of the characters, so its names are read by the rule above. *)
+heldName[name_String] /; StringFreeQ[name, $boxEscapeCharacters] := ToExpression[name, InputForm, HoldComplete]
+heldName[name_String] := Replace[
+	Block[{$fastHeldReader = True}, WolframLanguageHeld[StringReplace[name, $boxEscapeSpellings]]],
+	{{held_HoldComplete} :> held, _ :> $Failed}
+]
+
+(* each character of linear syntax's escapes -> its spelling with a backslash, as the syntax
+	declares them *)
+$boxEscapeSpellings = Map[FromCharacterCode[#[[2]]] -> "\\" <> #[[1]] &, $syntax["boxescape"]]
+$boxEscapeCharacters = Keys[$boxEscapeSpellings]
 
 (* a symbol leaf: the letterlike characters that are other symbols' names, Infinity, Pi, Degree, E
 	and I, read as those symbols, as Wolfram 15 reads a name standing alone, which a kernel whose

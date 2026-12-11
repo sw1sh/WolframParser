@@ -581,6 +581,47 @@ VerificationTest[
     {HoldComplete[{"\\!\"", a}]},
     TestID -> "wl escape: a string keeps the character of an escape that names a \\ or a \""]
 
+(* === the characters of linear syntax's escapes, \:f7c1 for \! and the rest, which a name would
+   hold: the name reads as their spelling with backslashes does, and nothing in it is evaluated;
+   wlLinearProbe's value is boxes, which a \* that evaluated it would read === *)
+$wlLinear = FromCharacterCode /@ <|"!" -> 63425, "(" -> 63433, ")" -> 63424, "*" -> 63432, "+" -> 63435|>;
+VerificationTest[
+    Module[{count = 0},
+        Block[{wlLinearProbe},
+            wlLinearProbe := (count++; RowBox[{"q"}]);
+            {
+                Map[
+                    WolframLanguageHeld,
+                    {$wlLinear["!"] <> $wlLinear["("] <> $wlLinear["*"] <> "wlLinearProbe" <> $wlLinear[")"], "\\:f7c1\\:f7c9\\:f7c8wlLinearProbe\\:f7c0", "\\!\\(\\*wlLinearProbe\\)"}
+                ],
+                count
+            }
+        ]
+    ],
+    {ConstantArray[{HoldComplete[LinearBoxes[wlLinearProbe]]}, 3], 0},
+    TestID -> "wl linear: a name of linear syntax's characters reads as their spelling, evaluating nothing"]
+VerificationTest[
+    Map[
+        WolframLanguageHeld,
+        {
+            $wlLinear["("] <> "x" <> $wlLinear[")"],
+            $wlLinear["!"] <> $wlLinear["("] <> "a" <> $wlLinear["+"] <> "b" <> $wlLinear[")"],
+            $wlLinear["("] <> "a" <> $wlLinear[")"] <> $wlLinear["("] <> "b" <> $wlLinear[")"],
+            $wlLinear["("] <> "a" <> $wlLinear[")"] <> "x",
+            "1 + " <> $wlLinear["!"] <> $wlLinear["("] <> "x" <> $wlLinear[")"],
+            "ab" <> $wlLinear["*"] <> "cd"
+        }
+    ],
+    {
+        {HoldComplete["x"]},
+        {HoldComplete[LinearBoxes[UnderscriptBox["a", "b"]]]},
+        {HoldComplete["a" "b"]},
+        {HoldComplete["a" x]},
+        {HoldComplete[1 + LinearBoxes["x"]]},
+        {$Failed}
+    },
+    TestID -> "wl linear: a name of groups reads as their boxes, one that reads as no expression is $Failed"]
+
 (* === a source: newlines end expressions outside brackets, comments are whitespace === *)
 VerificationTest[
     WolframLanguageHeld["a = 1;\n(* c *)\nb\n\nc;\nd +\n e\nf (* x *)\n(* y *)"],
