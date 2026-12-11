@@ -598,17 +598,19 @@ heldCall[HoldComplete[h_], args_List] :=
 	spelling with backslashes is, its groups as boxes alone, LinearBoxes of
 	them after a \!: the one expression the fast reader, which reads
 	linear syntax, reads that spelling as, else $Failed. The spelling
-	holds none of the characters, so its names are read by the rule above. *)
-heldName[name_String] /; StringFreeQ[name, $boxEscapeCharacters] := ToExpression[name, InputForm, HoldComplete]
-heldName[name_String] := Replace[
-	Block[{$fastHeldReader = True}, WolframLanguageHeld[StringReplace[name, $boxEscapeSpellings]]],
-	{{held_HoldComplete} :> held, _ :> $Failed}
+	holds none of the characters, so its names take the ordinary path.
+	The literal characters are the codes in WolframLanguageSyntax.wl's
+	"boxescape" table; obtain the spellings only when a name contains one. *)
+heldName[name_String] := If[
+	StringFreeQ[name, {"\:f7c0", "\:f7c1", "\:f7c2", "\:f7c5", "\:f7c6", "\:f7c7", "\:f7c8", "\:f7c9", "\:f7ca", "\:f7cb", "\:f7cc", "\:f7cd"}],
+	ToExpression[name, InputForm, HoldComplete],
+	With[{spellings = Map[FromCharacterCode[#[[2]]] -> "\\" <> #[[1]] &, $syntax["boxescape"]]},
+		Replace[
+			Block[{$fastHeldReader = True}, WolframLanguageHeld[StringReplace[name, spellings]]],
+			{{held_HoldComplete} :> held, _ :> $Failed}
+		]
+	]
 ]
-
-(* each character of linear syntax's escapes -> its spelling with a backslash, as the syntax
-	declares them *)
-$boxEscapeSpellings = Map[FromCharacterCode[#[[2]]] -> "\\" <> #[[1]] &, $syntax["boxescape"]]
-$boxEscapeCharacters = Keys[$boxEscapeSpellings]
 
 (* a symbol leaf: the letterlike characters that are other symbols' names, Infinity, Pi, Degree, E
 	and I, read as those symbols, as Wolfram 15 reads a name standing alone, which a kernel whose
