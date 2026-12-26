@@ -2349,13 +2349,15 @@ WolframLanguageBoxes[s_String] := If[ StringFreeQ[s, $activeLinearOpen],
 	tokens are kept apart by an invisible blank while the text is read. *)
 WolframLanguageBoxes[items_List] := With[
 	{keys = Table["zzBoxOperand" <> IntegerString[i] <> "zz", {i, Length[items]}], separator = FromCharacterCode[8288]},
-	With[{text = StringRiffle[MapThread[If[StringQ[#1], #1, #2] &, {items, keys}], separator]},
+	With[
+		{
+			text = StringRiffle[MapThread[If[StringQ[#1], #1, #2] &, {items, keys}], separator],
+			(* each name looked up, not tried against a rule of every box at every part *)
+			boxOf = Association[MapThread[If[StringQ[#1], Nothing, #2 -> #1] &, {items, keys}]]
+		},
 		Replace[
 			DeleteCases[WolframLanguageBoxes[text], separator, Infinity],
-			Join[
-				MapThread[If[StringQ[#1], Nothing, #2 -> #1] &, {items, keys}],
-				{RowBox[{one_}] :> one}
-			],
+			{key_String /; KeyExistsQ[boxOf, key] :> boxOf[key], RowBox[{one_}] :> one},
 			{0, Infinity}
 		]
 	]
@@ -2421,8 +2423,15 @@ frontEndKeepBlank::usage = "frontEndKeepBlank[node, blanks] stands for node with
 frontEndTrivia::usage = "frontEndTrivia[box] marks the box of whitespace, a newline or a comment in the items of a node, which go outside the node where they stand at its edge."
 
 frontEndRow::usage = "frontEndRow[items] gives a row of boxes as the front end holds it: no empty strings, a run of spaces and tabs one string, one item alone, more in a RowBox, none \"\"."
+(* the runs of blanks are split off in one pass, in time linear in the row: Split puts two
+	items together only when both are blanks, so each run of two or more is a run of blanks *)
 frontEndRow[items_List] := Replace[
-	SequenceReplace[DeleteCases[items /. frontEndTrivia[box_] :> box, ""], {blank__String /; Length[{blank}] > 1 && AllTrue[{blank}, StringMatchQ[#, (" " | "\t") ..] &]} :> StringJoin[blank]],
+	Join @@ Replace[
+		Split[DeleteCases[items /. frontEndTrivia[box_] :> box, ""],
+			StringQ[#1] && StringQ[#2] && StringMatchQ[#1, (" " | "\t") ..] && StringMatchQ[#2, (" " | "\t") ..] &],
+		run : {_, __} :> {StringJoin[run]},
+		{1}
+	],
 	{{} -> "", {one_} :> one, row_ :> RowBox[row]}
 ]
 
