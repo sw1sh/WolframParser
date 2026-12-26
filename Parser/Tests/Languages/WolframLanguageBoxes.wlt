@@ -595,3 +595,16 @@ Scan[
         {{"{", "0", ",", "0.`", " ", "+", "x", "}"}, RowBox[{"{", RowBox[{"0", ",", RowBox[{"0.`", " ", "+", "x"}]}], "}"}]},
         {{":", " "}, RowBox[{":", " "}]}
     }]
+
+(* === the tokens of a row regrouped === *)
+VerificationTest[
+    WolframLanguageBoxes /@ {
+        {" ", "x", "+", SuperscriptBox["y", "2"]}, {"  ", "a", " ", "b", " ", "c"}, {" ", "f", "[", "x", ",", "y", "]", " "},
+        {"a", "b"}, {FractionBox["1", "2"], " ", "x"}, {" ", RowBox[{"f", "[", "x", "]"}], "+", "1"}
+    },
+    {
+        RowBox[{" ", RowBox[{"x", "+", SuperscriptBox["y", "2"]}]}], RowBox[{"  ", RowBox[{"a", " ", "b", " ", "c"}]}],
+        RowBox[{" ", RowBox[{"f", "[", RowBox[{"x", ",", "y"}], "]"}], " "}], RowBox[{"a", "b"}], RowBox[{FractionBox["1", "2"], " ", "x"}],
+        RowBox[{" ", RowBox[{RowBox[{"f", "[", "x", "]"}], "+", "1"}]}]
+    },
+    TestID -> "boxes: the tokens of a row, strings and boxes, regrouped as the front end regroups them, each string a token of its own"]

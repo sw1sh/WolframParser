@@ -2142,7 +2142,7 @@ readSource[s_String] := With[{spans = lineContinuations[s], escapes = characterE
 	fastConcrete has no definitions yet: a program that only reads loads none of it. A concrete tree
 	the readers make in the middle of a read, of linear syntax for one, never loads it, since a file
 	cannot be read while a read goes on: it is built by the grammar where the file is not read yet.
-	$concreteByGrammar True has the grammar read every source, as the checks of the builder against
+	The boxes of code, which are asked for outside a read, load it. $concreteByGrammar True has the grammar read every source, as the checks of the builder against
 	the grammar do. *)
 
 lineContinuations::usage = "lineContinuations[s] gives the spans of the line continuations of s, {} for none."
@@ -2382,7 +2382,9 @@ activeLinearSpans[s_String] := Module[{depth = 0, start = 0, spans = {}},
 ]
 
 frontEndSourceItems::usage = "frontEndSourceItems[s, top] gives the front end's boxes of the top-level items of the source s, in order, or the failure of its concrete syntax tree; top is False for the text of a comment."
-frontEndSourceItems[s_String, top_ : True] := With[{tree = Block[{$concreteTreeLoads = False}, WolframLanguageConcrete[s]]},
+(* the tree by the builder, loaded here if it is not yet: boxes are asked for outside a read, and a
+	kernel makes the builder from its compiled unit *)
+frontEndSourceItems[s_String, top_ : True] := With[{tree = WolframLanguageConcrete[s]},
 	Which[
 		FailureQ[tree], tree,
 		(* a string that stands alone the front end keeps as it is typed, its long names spelled out *)
@@ -2464,7 +2466,7 @@ frontEndComment[t_String] := With[{closed = StringEndsQ[t, "*)"] && StringLength
 frontEndCommentItems::usage = "frontEndCommentItems[body] gives the front end's boxes of the text of a comment, as items."
 frontEndCommentItems[body_String] := Replace[
 	If[ StringContainsQ[body, "\n"],
-		Replace[Block[{$concreteTreeLoads = False}, WolframLanguageConcrete["(" <> body <> ")"]], {
+		Replace[WolframLanguageConcrete["(" <> body <> ")"], {
 			CodeParser`ContainerNode[_, {CodeParser`GroupNode[CodeParser`GroupParen, {_, inner___, _}, _]}, _] :> Join @@ (frontEndItems /@ {inner}),
 			_ :> frontEndSourceItems[body, False]
 		}],

@@ -8,9 +8,12 @@
    Then the zoo's sources kept whole in the leaves, a file, and source that
    reads though it is no Wolfram Language. Run via run-tests.wls. *)
 
-ClearAll[$concreteTrees, $concreteContainers, $concreteZoo, noSource, leafText]
+ClearAll[$concreteTrees, $concreteContainers, $concreteZoo, noSource, leafText, byGrammar]
 
 noSource[t_] := t /. a_Association :> KeyDrop[a, CodeParser`Source]
+
+(* the tree the grammar reads, by the parser's own switch, which is private *)
+byGrammar[s_String] := Block[{Wolfram`Parser`Languages`WolframLanguage`Private`$concreteByGrammar = True}, noSource[WolframLanguageConcrete[s]]]
 
 (* BEGIN frozen: dev/freeze-concrete.wls writes what is between here and END *)
 $concreteTrees = {
@@ -581,7 +584,7 @@ VerificationTest[
 (* === a long name that shares a postfix operator's spelling === *)
 VerificationTest[
     Map[
-        Function[s, With[{grammar = Block[{$concreteByGrammar = True}, noSource[WolframLanguageConcrete[s]]], fast = noSource[WolframLanguageConcrete[s]]},
+        Function[s, With[{grammar = byGrammar[s], fast = noSource[WolframLanguageConcrete[s]]},
             {grammar === fast, Cases[grammar, CodeParser`PrefixNode[Not, ___], Infinity] =!= {}, FreeQ[grammar, Factorial]}]],
         {"a \\[Not] b", "a " <> FromCharacterCode[172] <> " b"}
     ],
@@ -589,6 +592,17 @@ VerificationTest[
     TestID -> "concrete: a \\[Not] b is a times Not[b], as Wolfram 15.0 reads it, in the grammar as in the fast reader"]
 
 VerificationTest[
-    Block[{$concreteByGrammar = True}, Cases[noSource[WolframLanguageConcrete["a! b"]], CodeParser`PostfixNode[h_, ___] :> h, Infinity]],
+    Cases[byGrammar["a! b"], CodeParser`PostfixNode[h_, ___] :> h, Infinity],
     {Factorial},
     TestID -> "concrete: a! is still a factorial"]
+
+(* === a blank past ASCII between tokens === *)
+VerificationTest[
+    Map[
+        Function[s, With[{grammar = byGrammar[s], fast = noSource[WolframLanguageConcrete[s]]},
+            {grammar === fast, Wolfram`Parser`Languages`WolframLanguage`Private`fastConcrete[s] =!= None,
+                Cases[fast, CodeParser`LeafNode[Whitespace, w_, _] :> ToCharacterCode[w], Infinity]}]],
+        {"a" <> FromCharacterCode[8288] <> "+" <> FromCharacterCode[8288] <> "b", "f[x," <> FromCharacterCode[160] <> "y]", "{1," <> FromCharacterCode[{8201, 32}] <> "2}"}
+    ],
+    {{True, True, {{8288}, {8288}}}, {True, True, {{160}}}, {True, True, {{8201}, {32}}}},
+    TestID -> "concrete: a blank past ASCII between tokens, as the invisible one WolframLanguageBoxes keeps tokens apart by, is whitespace of its own, built by the fast reader as the grammar reads it"]

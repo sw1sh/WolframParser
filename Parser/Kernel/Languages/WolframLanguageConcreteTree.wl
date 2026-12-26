@@ -131,14 +131,17 @@ gapLeaves[gap_List] := Module[{i = 1, n = Length[gap], out = {}, depth, j},
 			gap[[i]] === 13 && i < n && gap[[i + 1]] === 10, out = {out, concreteLeaf[Token`Newline, "\r\n"]}; i += 2,
 			gap[[i]] === 10 || gap[[i]] === 13, out = {out, concreteLeaf[Token`Newline, FromCharacterCode[gap[[i]]]]}; i++,
 			gap[[i]] === 32 || gap[[i]] === 9, out = {out, concreteLeaf[Whitespace, FromCharacterCode[gap[[i]]]]}; i++,
+			(* a character the grammar reads as whitespace of its own, as the invisible blank between the
+				tokens of a row WolframLanguageBoxes regroups *)
+			MemberQ[$longWhitespace, FromCharacterCode[gap[[i]]]], out = {out, concreteLeaf[Whitespace, FromCharacterCode[gap[[i]]]]}; i++,
 			True, fastFallback["gapLeaves 2"]
 		]
 	];
 	Flatten[out]
 ]
 
-(* The trivia of many gaps at once: one without a comment by the pattern of its characters, each a
-	leaf made once; one with a comment by gapLeaves *)
+(* The trivia of many gaps at once: one of spaces, tabs and newlines by the pattern of its characters,
+	each a leaf made once; one with a comment or another character by gapLeaves *)
 $gapLeafRules := $gapLeafRules = {
 	"\r\n" -> concreteLeaf[Token`Newline, "\r\n"], "\n" -> concreteLeaf[Token`Newline, "\n"], "\r" -> concreteLeaf[Token`Newline, "\r"],
 	" " -> concreteLeaf[Whitespace, " "], "\t" -> concreteLeaf[Whitespace, "\t"], _ -> $gapUnread
@@ -148,7 +151,7 @@ gapsLeaves[texts_List] := With[{plain = StringCases[texts, $gapLeafRules]},
 		Which[
 			#1 === "", {},
 			StringContainsQ[#1, "(*"], gapLeaves[ToCharacterCode[#1]],
-			MemberQ[#2, $gapUnread], fastFallback["gapsLeaves 1"],
+			MemberQ[#2, $gapUnread], gapLeaves[ToCharacterCode[#1]],
 			True, #2
 		] &,
 		{texts, plain}
