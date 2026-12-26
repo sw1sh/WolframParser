@@ -11,7 +11,7 @@
 *)
 
 ClearAll[num, addOp, mulOp, calcUnit, calc, pow, lsym, lunit, logicExpr,
-    fac, apOp, eUnit, eExpr]
+    fac, apOp, eUnit, eExpr, stopTable, noneTable]
 
 (* --- arithmetic: * / tighter than + -, parens via ParseRecursive --- *)
 num    = ParseAction[ParseRegex["[0-9]+"], FromDigits];
@@ -235,6 +235,28 @@ VerificationTest[
     Parse[ternR, "1?2:3?4:5"],
     cond[1, 2, cond[3, 4, 5]],
     TestID -> "ParseOperatorTable: TernaryR is right-associative"]
+
+(* "Stop" -> p ends the expression before p after an operand of its own, while an operand an
+   operator holds reads on past it: a middle that ends at an operator it may hold, as a ~f~ b's *)
+stopTable = ParseOperatorTable[num, {
+    {"InfixL", ParseAction[ParseLiteral["~"], (tilde &)]},
+    {"InfixL", ParseAction[ParseLiteral["+"], (plus &)]}}, "Stop" -> ParseLiteral["~"]];
+
+VerificationTest[
+    {ParsePartial[stopTable, "1~2"], Parse[stopTable, "1+2~3"]},
+    {{1, "~2"}, plus[1, tilde[2, 3]]},
+    TestID -> "ParseOperatorTable: Stop ends the expression at its own level alone"]
+
+(* "InfixNone" is non-associative: an operator of its level right after its right operand is no
+   expression *)
+noneTable = ParseOperatorTable[num, {
+    {"InfixNone", ParseAction[ParseLiteral["?"], (test &)]},
+    {"InfixL", ParseAction[ParseLiteral["+"], (plus &)]}}];
+
+VerificationTest[
+    {Parse[noneTable, "1?2+3?4"], FailureQ[Parse[noneTable, "1?2?3"]], FailureQ[Parse[noneTable, "1+2?3?4"]]},
+    {plus[test[1, 2], test[3, 4]], True, True},
+    TestID -> "ParseOperatorTable: InfixNone is non-associative"]
 
 (* a chain whose later operators may follow a newline, its first may not:
    the parser for the later ones, the spec's fourth element, reads them *)

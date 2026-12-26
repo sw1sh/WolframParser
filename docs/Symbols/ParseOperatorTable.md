@@ -23,6 +23,7 @@ It is the [Pratt / top-down-operator-precedence](https://tdop.github.io/) ("prec
 - <code>{"InfixN", *opParser*, *combine*}</code> is a *flat* operator: a run of `"InfixN"` operators of one level that share *combine* builds one node, <code>*combine*[{*operand1*, *operand2*, …}, {*opResult1*, …}]</code>, so `a + b - c` can be one sum and `a < b <= c` one chain. Without *combine*, a run continues only across the same operator, and the first operator's result is applied to the operands.
 - <code>{"InfixN", *opParser*, *combine*, *nextParser*}</code> reads the chain's operators after the first with *nextParser*, for a chain whose later operators may follow what its first may not, such as a newline; *combine* gets what *nextParser* returned for them.
 - <code>{"Ternary", *op1Parser*, *op2Parser*}</code> parses *left* *op1* *middle* *op2* *right*, and *op2Parser*'s result is applied to the three operands; it is left-associative, and `"TernaryR"` is right-associative.
+- <code>{"InfixNone", *opParser*}</code> is non-associative, as yacc's `%nonassoc`: an operator of its level right after its right operand is no expression.
 - *Dispatch on the first character.* The table is built with the characters each operator parser can begin with, so at each position it tries only the operators that could begin there, in table order. An operator whose first character cannot be told (one beginning with a [ParseRegex]() or a [ParseRecursive]()) is tried everywhere.
 - *Operator parsers return their combining function* — the same convention as [ParseChainLeft](). *opParser* matches the operator token and yields a function: **binary** <code>*f*[*left*, *right*]</code> for infix, **unary** <code>*f*[*operand*]</code> for prefix / postfix. Use [ParseAction]() to attach the function, e.g. `ParseAction[ParseLiteral["+"], (Plus &)]`.
 - *Precedence is the level position.* The first level binds tightest; the last binds loosest. Operators that share a level share a precedence (e.g. `+` and `-`).
@@ -32,6 +33,7 @@ It is the [Pratt / top-down-operator-precedence](https://tdop.github.io/) ("prec
 - *Depth guard.* Right-nested recursion carries the same nesting limit as the rest of the interpreter, returning a clean <code>[Failure]()["ParseError", …]</code> rather than tripping [$RecursionLimit]().
 - *Generalises the chain combinators.* A single-level table of one `"InfixL"` operator is exactly [ParseChainLeft](); one `"InfixR"` operator is [ParseChainRight](). The table adds multiple precedence levels and prefix / postfix in one pass.
 - The option `"FinalOperand" -> test` ends an expression at its first operand where *test* gives [True]() for what *unit* read: no operator takes that operand as its left one, and the operators of the expression it is an operand of still apply. An error token of a language is such an operand.
+- The option <code>"Stop" -> *p*</code> ends the expression before *p* where *p* matches after an operand of the expression's own; an operand one of its operators holds reads on past *p*. It is for a middle that ends at an operator the middle may hold too, as [CodeParser]() reads the function between the tildes of `a ~f~ b`.
 
 ## Basic Examples
 
@@ -232,6 +234,36 @@ Parse[final, "1+?*2"]
 ```
 
 <!-- => times[plus[1, error], 2] -->
+
+**Non-associative operators.** A `?` of a level of its own takes no second one right after its right operand:
+
+```wl
+none = ParseOperatorTable[ParseAction[ParseRegex["[0-9]+"], FromDigits], {
+   {"InfixNone", ParseAction[ParseLiteral["?"], (test &)]},
+   {"InfixL", ParseAction[ParseLiteral["+"], (plus &)]}
+}]
+```
+
+```wl
+{Parse[none, "1?2+3?4"], FailureQ[Parse[none, "1?2?3"]]}
+```
+
+<!-- => {plus[test[1, 2], test[3, 4]], True} -->
+
+**Stops.** A `~` after an operand of the expression's own ends it, while the operand of `+` reads on past one:
+
+```wl
+stop = ParseOperatorTable[ParseAction[ParseRegex["[0-9]+"], FromDigits], {
+   {"InfixL", ParseAction[ParseLiteral["~"], (tilde &)]},
+   {"InfixL", ParseAction[ParseLiteral["+"], (plus &)]}
+}, "Stop" -> ParseLiteral["~"]]
+```
+
+```wl
+{ParsePartial[stop, "1~2"], Parse[stop, "1+2~3"]}
+```
+
+<!-- => {{1, "~2"}, plus[1, tilde[2, 3]]} -->
 
 ## Properties and Relations
 

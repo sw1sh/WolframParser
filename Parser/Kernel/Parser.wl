@@ -72,7 +72,7 @@ ParseChainLeft::usage = "ParseChainLeft[p, op] parses a left-associative chain: 
 
 ParseChainRight::usage = "ParseChainRight[p, op] parses a right-associative chain."
 
-ParseOperatorTable::usage = "ParseOperatorTable[unit, levels] parses an operator-precedence expression grammar by Pratt-style binding-power climbing - a single left-to-right pass instead of a hand-written ParseChainLeft / ParseChainRight cascade. unit is the parser for an operand (an atom, a parenthesised sub-expression via ParseRecursive, a prefix-quantifier, ...). levels is a list of precedence levels, TIGHTEST binding first; each level is a list of operator specs {fixity, opParser} (a lone spec may stand in for a one-operator level) where fixity is \"InfixL\" | \"InfixR\" | \"Prefix\" | \"Postfix\" and opParser's RESULT is the combining function - binary for infix, unary for prefix / postfix - the same op-returns-a-function convention as ParseChainLeft. {\"InfixN\", opParser, combine} is a flat n-ary chain: a run of \"InfixN\" operators of one level sharing combine (or, without combine, the same operator) builds one node, combine[{operand1, operand2, ...}, {opResult1, ...}], or opResult1 @@ operands without combine - for a + b - c into one sum, or a < b <= c into one chain. {\"InfixN\", opParser, combine, nextParser} reads the chain's operators after the first with nextParser, for a chain whose later operators may follow what its first may not (a newline); its result stands in the operator results combine gets. {\"Ternary\", op1Parser, op2Parser} parses left op1 middle op2 right and gives op2's result applied to {left, middle, right}, left-associative; \"TernaryR\" is right-associative. Stays linear on grammars where a PEG choice over or / and / apply re-parses the shared leading operand and backtracks exponentially (e.g. TPTP THF). ParseOperatorTable[unit, levels, \"FinalOperand\" -> test] ends an expression that begins with an operand unit gives a result test gives True for: no operator takes it as its left operand there, while the operators around the expression still apply, as an error token ends what it begins."
+ParseOperatorTable::usage = "ParseOperatorTable[unit, levels] parses an operator-precedence expression grammar by Pratt-style binding-power climbing - a single left-to-right pass instead of a hand-written ParseChainLeft / ParseChainRight cascade. unit is the parser for an operand (an atom, a parenthesised sub-expression via ParseRecursive, a prefix-quantifier, ...). levels is a list of precedence levels, TIGHTEST binding first; each level is a list of operator specs {fixity, opParser} (a lone spec may stand in for a one-operator level) where fixity is \"InfixL\" | \"InfixR\" | \"Prefix\" | \"Postfix\" and opParser's RESULT is the combining function - binary for infix, unary for prefix / postfix - the same op-returns-a-function convention as ParseChainLeft. {\"InfixN\", opParser, combine} is a flat n-ary chain: a run of \"InfixN\" operators of one level sharing combine (or, without combine, the same operator) builds one node, combine[{operand1, operand2, ...}, {opResult1, ...}], or opResult1 @@ operands without combine - for a + b - c into one sum, or a < b <= c into one chain. {\"InfixN\", opParser, combine, nextParser} reads the chain's operators after the first with nextParser, for a chain whose later operators may follow what its first may not (a newline); its result stands in the operator results combine gets. {\"Ternary\", op1Parser, op2Parser} parses left op1 middle op2 right and gives op2's result applied to {left, middle, right}, left-associative; \"TernaryR\" is right-associative. \"InfixNone\" is non-associative: an operator of its level right after its right operand is no expression, as yacc's %nonassoc. Stays linear on grammars where a PEG choice over or / and / apply re-parses the shared leading operand and backtracks exponentially (e.g. TPTP THF). ParseOperatorTable[unit, levels, \"FinalOperand\" -> test] ends an expression that begins with an operand unit gives a result test gives True for: no operator takes it as its left operand there, while the operators around the expression still apply, as an error token ends what it begins. ParseOperatorTable[unit, levels, \"Stop\" -> p] ends the expression before p where p matches after an operand of its own, not of one an operator of it holds, for a middle that ends at an operator it may also hold, as CodeParser reads a ~f~ b's."
 
 ParseLookahead::usage = "ParseLookahead[p] succeeds iff p would match at the current position, consuming nothing."
 
@@ -168,12 +168,12 @@ ParseChainRight[p_ParserCombinator, op_ParserCombinator] :=
 	list of precedence levels (tightest first), each a list of operator
 	specs {fixity, opParser}. A lone {fixity, opParser} stands in for a
 	single-operator level. See the "OperatorTable" interpret clause. *)
-Options[ParseOperatorTable] = {"FinalOperand" -> None}
+Options[ParseOperatorTable] = {"FinalOperand" -> None, "Stop" -> None}
 
 ParseOperatorTable[unit_ParserCombinator, levels_List, opts : OptionsPattern[]] :=
 	With[{normal = normalizeOpLevels[levels]},
 		ParserCombinator["OperatorTable", {unit, normal},
-			<|"Dispatch" -> operatorDispatch[normal], "FinalOperand" -> OptionValue["FinalOperand"]|>
+			<|"Dispatch" -> operatorDispatch[normal], "FinalOperand" -> OptionValue["FinalOperand"], "Stop" -> OptionValue["Stop"]|>
 		]
 	]
 
@@ -196,7 +196,7 @@ operatorDispatch[levels_List] :=
 		];
 		<|
 			"Prefix" -> byFirstCharacter[Select[specs, #[[2]] === "Prefix" &]],
-			"Led"    -> byFirstCharacter[Select[specs, MatchQ[#[[2]], "InfixL" | "InfixR" | "InfixN" | "Ternary" | "TernaryR" | "Postfix"] &]],
+			"Led"    -> byFirstCharacter[Select[specs, MatchQ[#[[2]], "InfixL" | "InfixR" | "InfixNone" | "InfixN" | "Ternary" | "TernaryR" | "Postfix"] &]],
 			(* the chains whose later operators have a parser of their own,
 				tried wherever the chain stands, whatever character is there *)
 			"Next"   -> Select[specs, #[[2]] === "InfixN" && Length[#] >= 5 &]
@@ -984,7 +984,7 @@ chainFolded["Right", {_, _, _, cur_Integer, values_List, operators_List, _}] := 
 	unit and levels cost the size of the grammar at each operand. *)
 interpretDispatch[ParserCombinator["OperatorTable", {unit_, levels_List}, opts_], input_, pos_] :=
 	Block[{$opUnit = unit, $opDispatch = Lookup[opts, "Dispatch", operatorDispatch[levels]],
-			$opFinal = Lookup[opts, "FinalOperand", None], $opInput = input, $opLength = StringLength[input]
+			$opFinal = Lookup[opts, "FinalOperand", None], $opStop = Lookup[opts, "Stop", None], $opInput = input, $opLength = StringLength[input]
 	},
 		opClimb[0, pos]
 	]
@@ -1013,33 +1013,46 @@ prefixResult::usage = "prefixResult[hit, p] gives the prefix operator's hit and 
 prefixResult[noOperator, p_] := interpret[$opUnit, $opInput, p]
 prefixResult[{spec_List, parseOk[fn_, opEnd_]}, _] := Replace[opClimb[First[spec], opEnd], parseOk[operand_, end_] :> parseOk[fn[operand], end]]
 
-(* leftmost led operator whose binding power beats rbp, if any. *)
-opTryOps::usage = "opTryOps[rbp, p] gives {the first led spec whose binding power beats rbp and whose operator matches at p, its result}, \
-or noOperator."
-opTryOps[rbp_, p_] := firstOperatorAt[Select[opSpecsAt["Led", p], First[#] > rbp &], p]
-
-(* The climb from p: the operand there, then each led operator whose binding power beats rbp, and
-	its right side, as a NestWhile over {the left side read, the next operator, rbp}. *)
-opClimb::usage = "opClimb[rbp, p] gives the expression of the table from p on, its operators binding tighter than rbp."
-opClimb[rbp_, p_] := Block[{$parseDepth = $parseDepth + 1},
-	If[$parseDepth > $maxParseDepth,
-		parseErr[p, "<input within nesting limit>", safeChar[$opInput, p]],
-		climbFrom[rbp, opNud[p]]
-	]
+(* leftmost led operator whose binding power beats rbp, if any, where the table's stop does not
+	match first. *)
+opTryOps::usage = "opTryOps[rbp, p, stop] gives {the first led spec whose binding power beats rbp and whose operator matches at p, its \
+result}, or noOperator, as where stop, a parser or None, matches at p."
+opTryOps[rbp_, p_, stop_] := If[ stop =!= None && MatchQ[interpret[stop, $opInput, p], _parseOk],
+	noOperator,
+	firstOperatorAt[Select[opSpecsAt["Led", p], First[#] > rbp &], p]
 ]
 
-climbFrom::usage = "climbFrom[rbp, left] gives the left side left with the led operators after it that bind tighter than rbp."
-climbFrom[_, failure_parseErr] := failure
-climbFrom[_, left_parseOk] /; $opFinal =!= None && TrueQ[$opFinal[First[left]]] := left
-climbFrom[rbp_, left : parseOk[_, cur_]] := First @ NestWhile[climbStep, {left, opTryOps[rbp, cur], rbp}, climbGoesOnQ]
+(* The climb from p: the operand there, then each led operator whose binding power beats rbp, and
+	its right side, as a NestWhile over {the left side read, the next operator, rbp, stop}. The
+	table's stop holds for the climb it begins alone: the climbs of the operands its operators
+	hold have none. *)
+opClimb::usage = "opClimb[rbp, p] gives the expression of the table from p on, its operators binding tighter than rbp."
+opClimb[rbp_, p_] := With[{stop = $opStop}, Block[{$parseDepth = $parseDepth + 1, $opStop = None},
+	If[$parseDepth > $maxParseDepth,
+		parseErr[p, "<input within nesting limit>", safeChar[$opInput, p]],
+		climbFrom[rbp, opNud[p], stop]
+	]
+]]
 
-climbGoesOnQ::usage = "climbGoesOnQ[{left, hit, rbp}] is True where the left side was read and an operator follows it."
-climbGoesOnQ[{_parseOk, hit_, _}] := hit =!= noOperator
+climbFrom::usage = "climbFrom[rbp, left, stop] gives the left side left with the led operators after it that bind tighter than rbp, up \
+to where stop matches."
+climbFrom[_, failure_parseErr, _] := failure
+climbFrom[_, left_parseOk, _] /; $opFinal =!= None && TrueQ[$opFinal[First[left]]] := left
+climbFrom[rbp_, left : parseOk[_, cur_], stop_] := First @ NestWhile[climbStep, {left, opTryOps[rbp, cur, stop], rbp, stop}, climbGoesOnQ]
+
+climbGoesOnQ::usage = "climbGoesOnQ[{left, hit, rbp, stop}] is True where the left side was read and an operator follows it."
+climbGoesOnQ[{_parseOk, hit_, _, _}] := hit =!= noOperator
 climbGoesOnQ[_List] := False
 
-climbStep::usage = "climbStep[{left, hit, rbp}] gives the left side with the operator of hit and its right side, and the next operator."
-climbStep[{parseOk[left_, _], {spec_List, parseOk[fn_, opEnd_]}, rbp_}] := With[{next = ledResult[spec, left, fn, opEnd]},
-	{next, Replace[next, {parseOk[_, end_] :> opTryOps[rbp, end], _ :> noOperator}], rbp}
+climbStep::usage = "climbStep[{left, hit, rbp, stop}] gives the left side with the operator of hit and its right side, and the next \
+operator; a failure where a non-associative operator follows one of its level."
+climbStep[{parseOk[left_, _], {spec_List, parseOk[fn_, opEnd_]}, rbp_, stop_}] := With[{next = ledResult[spec, left, fn, opEnd]},
+	With[{hit = Replace[next, {parseOk[_, end_] :> opTryOps[rbp, end, stop], _ :> noOperator}]},
+		If[ spec[[2]] === "InfixNone" && MatchQ[hit, {{First[spec], "InfixNone", ___}, _}],
+			{parseErr[next[[2]], "<an operator of another level than the non-associative one before>", safeChar[$opInput, next[[2]]]], noOperator, rbp, stop},
+			{next, hit, rbp, stop}
+		]
+	]
 ]
 
 ledResult::usage = "ledResult[spec, left, fn, opEnd] gives the left side left with the led operator of spec, its result fn, and the right \

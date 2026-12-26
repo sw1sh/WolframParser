@@ -1085,6 +1085,49 @@ Scan[
         If[c[[2]] === $Failed, {False, False}, {c[[2]], c[[2]]}],
         TestID -> "wl colon, reader and grammar: " <> c[[1]]]],
     $wlColons]
+
+(* within a pattern or a default, a message name's operand takes no colon: after x: the colon is
+   the pattern's, after x_: no Wolfram Language; and a ? after a pattern test is none, by the
+   reader and by the grammar, as a notebook reads them. Recorded from Wolfram 15's front end with
+   dev/frontend-held.wls; the values are its patterns, kept as data *)
+(* :!CodeAnalysis::BeginBlock:: *)
+(* :!CodeAnalysis::Disable::NamedPatternInOptional:: *)
+$wlMessageColons = {
+    {"x:a::b:c", List[HoldComplete[Optional[Pattern[x, MessageName[a, "b"]], c]]]},
+    {"x:a::b_:c", List[HoldComplete[Optional[Pattern[x, MessageName[a, "b_"]], c]]]},
+    {"x:a::b::c:d", List[HoldComplete[Optional[Pattern[x, MessageName[a, "b", "c"]], d]]]},
+    {"x:a::-b:c", List[HoldComplete[Optional[Pattern[x, MessageName[a, Times[-1, b]]], c]]]},
+    {"x:a::b:_:0", List[HoldComplete[Optional[Pattern[x, MessageName[a, "b"]], Optional[Blank[], 0]]]]},
+    {"x:a + b::c:d", List[HoldComplete[Optional[Pattern[x, Plus[a, MessageName[b, "c"]]], d]]]},
+    {"x:a::b:c::d", List[HoldComplete[Optional[Pattern[x, MessageName[a, "b"]], MessageName[c, "d"]]]]},
+    {"f[x:a::b:c]", List[HoldComplete[f[Optional[Pattern[x, MessageName[a, "b"]], c]]]]},
+    {"x_:a::b", List[HoldComplete[Optional[Pattern[x, Blank[]], MessageName[a, "b"]]]]},
+    {"x_:a::_", List[HoldComplete[Optional[Pattern[x, Blank[]], MessageName[a, "_"]]]]},
+    {"x_:(a::b:c)", List[HoldComplete[Optional[Pattern[x, Blank[]], MessageName[a, Pattern[b, c]]]]]},
+    {"x_:a::b:c", $Failed},
+    {"_:a::b:c", $Failed},
+    {"x_:a b::c:d", $Failed},
+    {"x_:a::b_:c", $Failed},
+    {"a?b?c", $Failed},
+    {"x a?b?c", $Failed},
+    {"f[a?b?c]", $Failed},
+    {"a?x_?t", $Failed},
+    {"a?b?c:0", $Failed},
+    {"(a?b)?c", List[HoldComplete[PatternTest[PatternTest[a, b], c]]]},
+    {"a?(b?c)", List[HoldComplete[PatternTest[a, PatternTest[b, c]]]]},
+    {"a?b c?d", List[HoldComplete[Times[PatternTest[a, b], PatternTest[c, d]]]]},
+    {"a?b!?c", List[HoldComplete[PatternTest[Factorial[PatternTest[a, b]], c]]]},
+    {"a?b::m?c", $Failed}
+};
+(* :!CodeAnalysis::EndBlock:: *)
+Scan[
+    Function[c, VerificationTest[
+        If[ c[[2]] === $Failed,
+            {WolframLanguageSyntaxQ[c[[1]]], Block[{Wolfram`Parser`Languages`WolframLanguage`Private`$fastHeldReader = False}, WolframLanguageSyntaxQ[c[[1]]]]},
+            {WolframLanguageHeld[c[[1]]], Block[{Wolfram`Parser`Languages`WolframLanguage`Private`$fastHeldReader = False}, WolframLanguageHeld[c[[1]]]]}],
+        If[c[[2]] === $Failed, {False, False}, {c[[2]], c[[2]]}],
+        TestID -> "wl message name's colon and ?, reader and grammar: " <> c[[1]]]],
+    $wlMessageColons]
 VerificationTest[
     {Map[{WolframLanguageSyntaxQ[#], Block[{Wolfram`Parser`Languages`WolframLanguage`Private`$fastHeldReader = False}, WolframLanguageSyntaxQ[#]]} &,
         {"x >> b[c", "x >>> b[c", "f[a::\"b]"}],

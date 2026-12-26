@@ -423,8 +423,9 @@ concreteStep[code_Integer, a_Integer, b_Integer, stack_List] := Switch[code,
 	13, {fakeItem[Token`Fake`ImplicitOne], stack},
 	15, With[{t = linkedTop[stack, a + 1]}, {typeSpecifierItem[t[[1]]], t[[2]]}],
 	14, With[{t = linkedTop[stack, a]},
-		(* a::b, each tag a name or a whole string, as CodeParser's; any other the grammar reads *)
-		If[ ! AllTrue[Rest[t[[1]]], #[[2]] > 0 && StringMatchQ[concreteTokenText[#[[2]]], $concreteTagPattern] &], fastFallback["concreteStep 1"]];
+		(* a::b, each tag a name or a whole string alone, as CodeParser's; any other, as a pattern
+			b:c the reader reads as a notebook does, the grammar reads *)
+		If[ ! AllTrue[Rest[t[[1]]], #[[2]] > 0 && #[[2]] === #[[3]] && StringMatchQ[concreteTokenText[#[[2]]], $concreteTagPattern] &], fastFallback["concreteStep 1"]];
 		{nodeItem[CodeParser`InfixNode, MessageName, t[[1]]], t[[2]]}
 	],
 	16, derivativeItem[a, stack],

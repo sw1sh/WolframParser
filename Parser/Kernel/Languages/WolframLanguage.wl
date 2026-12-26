@@ -515,7 +515,8 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 			s === ".", {"InfixN", dot, flat[head]},
 			True, {"InfixN", operator[s], flat[head]}
 		]},
-		"InfixL" | "InfixR", {{row["Form"], Which[
+		(* a ? after a pattern test is no Wolfram Language, as a notebook reads a?b?c *)
+		"InfixL" | "InfixR", {{If[head === "PatternTest", "InfixNone", row["Form"]], Which[
 			head === "At", ParseAction[operator[s], Function[o, Function[{l, r}, alg["Call"][l, {r}]]]],
 			head === "SlashSlash", ParseAction[operator[s], Function[o, Function[{l, r}, alg["Call"][r, {l}]]]],
 			s === "=", ParseAction[setOperator, Function[o, Function[{l, r}, alg["Binary"][head, l, r]]]],
@@ -555,7 +556,7 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 	SetRec[prefixAhead, ParseChoice @@ Join[Cases[specs, {_, {"Prefix", p_}} :> p], {operator["<<"]}, longOperator /@ $longNameTable["Integrals"][[All, 1]]]];
 	SetRec[integrandOperand, table[unit, $integralPrecedence]];
 	SetRec[patternRight, ParseScoped["Pattern", table[plainUnit, $codeParserPrecedence["Fake`PatternColon"]]]];
-	SetRec[optionalRight, table[unit, $codeParserPrecedence["Fake`OptionalColon"]]];
+	SetRec[optionalRight, ParseScoped["Optional", table[unit, $codeParserPrecedence["Fake`OptionalColon"]]]];
 	SetRec[putRight, table[unit, $codeParserPrecedence["GreaterGreater"]]];
 	(* a span's operand: what binds more tightly than ;;, and a prefix operator of any precedence,
 		as in any other operand, its operand all that binds more tightly than it, as CodeParser reads
@@ -568,12 +569,13 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		]]
 	];
 	(* a message name's operand, as a notebook reads it: a name or a blank with a colon after it the
-		pattern, its default too; a string its value; a word of one token its text; else a group, a
-		<< and its file, a query, or a prefix operator and its operand, all that binds more tightly
-		than it *)
+		pattern, its default too, but within a pattern or a default, where the colon is not the
+		operand's; a string its value; a word of one token its text; else a group, a << and its file,
+		a query, or a prefix operator and its operand, all that binds more tightly than it *)
 	SetRec[messagePattern, table[ParseChoice[patternUnit, blankUnit, blankLeaf], $codeParserPrecedence["Fake`OptionalColon"] - 1]];
 	SetRec[messageOperand, ParseChoice[
-		ParseAction[ParseLookahead[syntaxToken["message_pattern_start"]] ~~ RecRef[messagePattern], #2 &],
+		ParseAction[ParseLookahead[syntaxToken["message_pattern_start"]] ~~ ParseCondition[ParseScope[], ! MatchQ[#, {___, "Pattern" | "Optional"}] &] ~~
+			RecRef[messagePattern], #3 &],
 		leaf[$string, "String"],
 		(* a string not closed, as a notebook reads a::"b: a word of its text to the end of the source *)
 		leaf[syntaxToken["unterminated_tag"], "Tag"],
@@ -1737,13 +1739,14 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	call, typeSpecifier, tag, colons, messageName, tilde, spanOperandItem, spanTail, spanStart,
 	semiStep, compound, equalDot, unset, tagSet, put, patternOf, patternUnit, blankUnit, otherUnits, plainUnit, unit, errorUnits,
 	binary, prefix, postfix, colonTaken, colonError, chain, flat, dotOperator, implicitTimes, inequality, plus, times, specs, table,
-	expression, gap, patternRight, optionalRight, spanOperand, compoundOperand, tagLeft, tagRight, tildeOperand, spanStartCell,
+	expression, gap, patternRight, optionalRight, spanOperand, compoundOperand, tagLeft, tagRight, tildeOperand, tildeMiddle, spanStartCell,
 	longOp, longPrefix, longPostfix, longBinary, longSpecs, longGroups, longCalls, groupOf, callOf, commaOperator, commaAhead,
 	closerAhead, differentialAhead, integralItem, integrandOperand, implicitTimesFirst, prefixAhead, prefixedTable, postfixSpellingItem
 	},
 
 	patternRight = RecCell[]; spanOperand = RecCell[]; compoundOperand = RecCell[]; tagLeft = RecCell[]; tagRight = RecCell[];
-	tildeOperand = RecCell[]; spanStartCell = RecCell[]; integrandOperand = RecCell[]; prefixAhead = RecCell[]; optionalRight = RecCell[];
+	tildeOperand = RecCell[]; tildeMiddle = RecCell[]; spanStartCell = RecCell[]; integrandOperand = RecCell[]; prefixAhead = RecCell[];
+	optionalRight = RecCell[];
 	(* the trivia before a chain's later operator that its operand's own
 		does not cover: none where an operand takes all trivia after it *)
 	gap = If[ws === wsAll, ParseSucceed[{}], wsAll];
@@ -1839,8 +1842,10 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	commaStep[e_] := ParseAction[commaOperator ~~ ParseOptional[ParseAction[ParseLookahead[ParseCharacter[_]] ~~ ParseNotFollowedBy[ParseChoice[closerAhead, commaAhead]] ~~ e, #3 &]],
 		step[{}, kids[#1], If[MissingQ[#2], errorItem[Token`Error`InfixImplicitNull], #2]] &
 	];
-	commaExpression[e_, g_] := ParseAction[
-		ParseChoice[ParseAction[ParseLookahead[commaAhead], errorItem[Token`Error`PrefixImplicitNull] &], e] ~~
+	commaExpression[e_, g_] := commaExpression[e, e, g];
+	(* the first expression read by first, those after a comma by e *)
+	commaExpression[first_, e_, g_] := ParseAction[
+		ParseChoice[ParseAction[ParseLookahead[commaAhead], errorItem[Token`Error`PrefixImplicitNull] &], first] ~~
 		ParseOptional[ParseAction[commaStep[e] ~~ ParseMany[ParseAction[g ~~ commaStep[e], ReplacePart[#2, 1 -> #1] &]], Prepend[#2, #1] &]],
 		If[MissingQ[#2], #1, stepsItem[CodeParser`InfixNode, CodeParser`Comma, #1, #2]] &
 	];
@@ -1895,7 +1900,11 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	messageName = ParseAction[colons ~~ tag ~~ ParseMany[ParseAction[gap ~~ colons ~~ tag, step[#1, {#2}, #3] &]],
 		Function[{c, first, rest}, Function[s, stepsItem[CodeParser`InfixNode, MessageName, s, Prepend[rest, step[{}, {c}, first]]]]]
 	];
-	tilde = ParseAction[op["~"] ~~ RecRef[tildeOperand] ~~ ParseOptional[ParseAction[gap ~~ op["~"] ~~ RecRef[tildeOperand], step[#1, kids[#2], #3] &]],
+	(* a ~f~ b: its middle all that follows the first ~ up to a ~ after an operand of the middle's own,
+		commas too, as CodeParser reads it; a ~ within an operand of an operator of the middle that
+		binds less tightly than ~, or after a comma, begins a tilde of its own there, and with no
+		second ~ the tilde is a SyntaxErrorNode of ExpectedTilde *)
+	tilde = ParseAction[op["~"] ~~ ParseScoped["Tilde", RecRef[tildeMiddle]] ~~ ParseOptional[ParseAction[gap ~~ op["~"] ~~ RecRef[tildeOperand], step[#1, kids[#2], #3] &]],
 		Function[{o1, m, second}, Function[l, If[MissingQ[second],
 			concreteNode[CodeParser`SyntaxErrorNode, SyntaxError`ExpectedTilde, Join[kids[l], kids[o1]], m],
 			stepsItem[CodeParser`TernaryNode, CodeParser`TernaryTilde, l, {step[{}, kids[o1], m], second}]
@@ -2091,6 +2100,9 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	(* an integrand binds as tightly as the integral's prefix operator *)
 	SetRec[integrandOperand, table[unit, First[Cases[$longNameTable["Prefix"], {"Integral", _, _, p_Integer, _} :> p]]]];
 	expression = table[unit, 0];
+	SetRec[tildeMiddle, commaExpression[
+		ParseOperatorTable[unit, levelsAbove[specs, 0], "FinalOperand" -> finalOperandQ, "Stop" -> gap ~~ op["~"]], expression, gap
+	]];
 	<|"Expression" -> expression, "Children" -> children[expression, gap]|>
 ]
 

@@ -917,7 +917,8 @@ $fastUnsetSpecIndex := $fastUnsetSpecIndex = fastSpecIndex[$fastConstructs["Unse
 	read and what waits for it, backtracking to a pattern's name or to an
 	operand left out by the token and the program's length a frame saved.
 
-	Frames: 1 an expression {min, rbp, plain}; 2 a prefix operator {head};
+	Frames: 1 an expression {min, rbp, plain}, plain 1 within a pattern, where no operand takes a
+	colon, and 2 within a default, where a message name's operand takes none; 2 a prefix operator {head};
 	3 an infix one {head}; 4 a chain {precedence, key, head, count, sign,
 	min, plain}; 5 parentheses; 6 a bracket {kind, closer kind, closer
 	operator, count, head}, of kind 1 a call, 2 a part, 3 a list, 4 an
@@ -925,7 +926,7 @@ $fastUnsetSpecIndex := $fastUnsetSpecIndex = fastSpecIndex[$fastConstructs["Unse
 	parameters; 7 a pattern and 8 an operand left out, {token, length,
 	brackets}; 9 a span {state, count}; 10 a compound {count};
 	11 a ternary {state, precedence, min, plain}; 12 a tag set {state}; 13
-	an integral {integral, signs}; 14 a message name {count, first token, instructions}; 15 a query
+	an integral {integral, signs}; 14 a message name {count, first token, instructions, plain}; 15 a query
 	that does not begin its statement {??, first token, instructions}.
 
 	Instructions: 1 a leaf {kind, token}; 2 prefix {head}; 3 postfix
@@ -1025,7 +1026,7 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 								pMin = If[mn == pSpecial[[17]], 0, mn]; pPlain = pl; mode = 1,
 							k == 1,
 								on++; out[[3 on]] = 1; out[[3 on + 1]] = 1; out[[3 on + 2]] = t; t++;
-								If[ pl == 0 && pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[1]] && ! (brackets == 0 && nls[[t]] == 1),
+								If[ pl != 1 && pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[1]] && ! (brackets == 0 && nls[[t]] == 1),
 									sp++; base = 8 (sp - 1); fr[[base + 1]] = 7; fr[[base + 2]] = t; fr[[base + 3]] = on; fr[[base + 4]] = brackets;
 									t++; pMin = pSpecial[[16]]; pRbp = 0; pPlain = 1; mode = 1,
 									mode = 3
@@ -1138,10 +1139,10 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 								pTok[[5 t + 5]] == pTok[[5 t + 1]],
 							i = pSpecial[[22]]
 						];
-						If[ pl == 0 && pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[1]] && ! (brackets == 0 && nls[[t]] == 1) &&
+						If[ pl != 1 && pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[1]] && ! (brackets == 0 && nls[[t]] == 1) &&
 								((out[[3 on]] == 1 && out[[3 on + 1]] == 2 && pCodes[[pTok[[5 out[[3 on + 2]] + 1]] - 1]] != 46) || out[[3 on]] == 23),
 							t++; sp++; base = 8 (sp - 1); fr[[base + 1]] = 3; fr[[base + 2]] = pHeads[[7]];
-							pMin = mn; pRbp = pSpecial[[21]]; pPlain = 0; i = -1; mode = 1
+							pMin = mn; pRbp = pSpecial[[21]]; pPlain = 2; i = -1; mode = 1
 						];
 						If[brackets == 0 && nls[[t]] == 1 && i > 0, i = 0];
 						If[ i == 0, mode = 4,
@@ -1186,10 +1187,12 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 											sp++; base = 8 (sp - 1); fr[[base + 1]] = 6; fr[[base + 2]] = 7; fr[[base + 3]] = 13; fr[[base + 4]] = 0; fr[[base + 5]] = 0; fr[[base + 6]] = 0;
 											mode = 6,
 											(* a message name, as a notebook reads it: after each ::, an operand, read with
-												no operator after it but a pattern's colon, a prefix operator of any
-												precedence beginning one; frame 14 {count, first token, instructions} *)
+												no operator after it but a pattern's colon, none within a pattern or a
+												default, a prefix operator of any precedence beginning one; frame 14
+												{count, first token, instructions, plain} *)
 											sp++; base = 8 (sp - 1); fr[[base + 1]] = 14; fr[[base + 2]] = 1; fr[[base + 3]] = t; fr[[base + 4]] = on;
-											pMin = pSpecial[[17]]; pRbp = 100000; pPlain = 0; mode = 1
+											fr[[base + 5]] = If[pl == 0, 0, 1];
+											pMin = pSpecial[[17]]; pRbp = 100000; pPlain = fr[[base + 5]]; mode = 1
 										],
 									fx == 9, mode = 10,
 									fx == 10,
@@ -1367,7 +1370,7 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 									If[ pTok[[5 fr[[base + 3]]]] != pTok[[5 fr[[base + 3]] - 4]],
 										If[fr[[base + 3]] > far, far = fr[[base + 3]]]; mode = 5,
 										If[ pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[4]] && ! (brackets == 0 && nls[[t]] == 1),
-											t++; fr[[base + 3]] = t; fr[[base + 4]] = on; pMin = pSpecial[[17]]; pRbp = 100000; pPlain = 0; mode = 1,
+											t++; fr[[base + 3]] = t; fr[[base + 4]] = on; pMin = pSpecial[[17]]; pRbp = 100000; pPlain = fr[[base + 5]]; mode = 1,
 											on++; out[[3 on]] = 14; out[[3 on + 1]] = fr[[base + 2]]; out[[3 on + 2]] = 0; sp--; mode = 3
 										]
 									],
