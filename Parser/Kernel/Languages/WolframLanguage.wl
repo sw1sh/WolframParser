@@ -1736,7 +1736,7 @@ concreteHead[row_Association] := Symbol[If[StringQ[row["Tag"]], row["Tag"], "Sys
 concreteParser[ws_, wsAll_, nested_] := Module[
 	{operatorItem, op, postOp, symbolItem, blankItem, numberItem, stringItem, slotItem, outItem, fileItem, getItem,
 	letterlikeItem, unterminatedStringItem, unterminatedCommentItem, unsupportedItem, unhandledItem, strayItem, expectedOperand,
-	commentCloserItem, errorToken, leafAhead, operandAhead, scopedCloser, strayCloser, children, groupEnd, group, commaStep, commaExpression,
+	commentCloserItem, errorToken, leafAhead, productAhead, operandAhead, scopedCloser, strayCloser, children, groupEnd, group, commaStep, commaExpression,
 	call, typeSpecifier, tag, colons, messageName, tilde, spanOperandItem, spanTail, spanStart,
 	semiStep, compound, equalDot, unset, tagSet, put, patternOf, patternUnit, blankUnit, otherUnits, plainUnit, unit, errorUnits,
 	binary, prefix, postfix, colonTaken, colonError, chain, flat, dotOperator, implicitTimes, inequality, plus, times, specs, table,
@@ -2022,10 +2022,12 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	]];
 	flat[operator_, combine_] := {"InfixN", ParseAction[operator, step[{}, kids[#]] &], combine, ParseAction[gap ~~ operator, step[#1, kids[#2]] &]};
 	dotOperator = ParseAction[ParseLiteral["."] ~~ ParseNotFollowedBy[ParseCharacter[DigitCharacter | "."]] ~~ wsAll, item[tokenLeaf["."], #3] &];
-	(* a b: a product where an operand follows an operand on its line *)
-	implicitTimes = ParseAction[ParseLookahead[leafAhead], step[{}, {concreteLeaf[Token`Fake`ImplicitTimes, ""]}] &];
+	(* a b: a product where an operand follows an operand on its line, an
+		escape of linear syntax too, though no ; takes one *)
+	productAhead = ParseChoice[leafAhead, syntaxToken["linear_escape"]];
+	implicitTimes = ParseAction[ParseLookahead[productAhead], step[{}, {concreteLeaf[Token`Fake`ImplicitTimes, ""]}] &];
 	(* in an integrand, a product does not begin at its \[DifferentialD] *)
-	implicitTimesFirst = ParseAction[ParseLookahead[leafAhead] ~~
+	implicitTimesFirst = ParseAction[ParseLookahead[productAhead] ~~
 			ParseNotFollowedBy[differentialAhead ~~ ParseCondition[ParseScope[], MatchQ[#, {___, "Integrand"}] &]],
 		step[{}, {concreteLeaf[Token`Fake`ImplicitTimes, ""]}] &
 	];

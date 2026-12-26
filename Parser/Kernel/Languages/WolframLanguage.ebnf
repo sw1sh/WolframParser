@@ -461,10 +461,10 @@
 
 (* The tokens of the special forms, as the concrete reader takes them: a run of two or more %,
    CodeParser's Token`PercentPercent; a name of ASCII alone, which the reader looks ahead for;
-   the tokens CodeParser does not read, ?? among them; and a control character, which no token
-   holds. *)
+   the tokens CodeParser does not read, ?? among them, and the escapes of linear syntax outside
+   it but \! and \(, each an operand; and a control character, which no token holds. *)
 
-%tokens percents ascii_name_ahead unsupported stray_character
+%tokens percents ascii_name_ahead unsupported linear_escape stray_character
 
 %class past_ascii             range 128 1114111
 %class control                range 0 31
@@ -473,5 +473,6 @@
 
 <percents>              ::= "%" "%" { "%" }
 <ascii_name_ahead>      ::= <ascii_part> ! ( "\\" | "`" | <past_ascii> )
-<unsupported>           ::= "??" | <unsupported_long_name>
+<unsupported>           ::= "??" | <unsupported_long_name> | <linear_escape>
+<linear_escape>         ::= "\\" ( "%" | "&" | ")" | "*" | "+" | "/" | "@" | "^" | "_" | "`" )
 <stray_character>       ::= <control> - ( "\t" | "\n" | "\f" | "\r" ) | <delete>
