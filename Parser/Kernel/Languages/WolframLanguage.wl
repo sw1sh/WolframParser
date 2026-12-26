@@ -1533,8 +1533,9 @@ tokenLeaf[s_String] := concreteLeaf[tokenSymbol[s], s]
 (* the long names of ASCII operators, which their specs read *)
 $asciiLongNames := $asciiLongNames = AssociationThread[StringTake[$operatorLongNames, {3, -2}] -> True]
 
-(* =. is = then ., trivia between; ?? is a token of its own *)
-$concreteSpellings = Append[DeleteCases[$operatorSpellings, "=."], "??"]
+(* =. is = then ., trivia between; ?? is a token of its own, and so is a
+	comment's closer outside a comment, an error token *)
+$concreteSpellings = Join[DeleteCases[$operatorSpellings, "=."], {"??", "*)"}]
 
 (* a . or a ` makes a real, an exponent below 0 on an integer a rational *)
 concreteNumberKind[s_String] := Which[StringContainsQ[s, "." | "`"], Real, StringContainsQ[s, "*^-"], Rational, True, Integer]
@@ -1735,7 +1736,7 @@ concreteHead[row_Association] := Symbol[If[StringQ[row["Tag"]], row["Tag"], "Sys
 concreteParser[ws_, wsAll_, nested_] := Module[
 	{operatorItem, op, postOp, symbolItem, blankItem, numberItem, stringItem, slotItem, outItem, fileItem, getItem,
 	letterlikeItem, unterminatedStringItem, unterminatedCommentItem, unsupportedItem, unhandledItem, strayItem, expectedOperand,
-	errorToken, leafAhead, operandAhead, scopedCloser, strayCloser, children, groupEnd, group, commaStep, commaExpression,
+	commentCloserItem, errorToken, leafAhead, operandAhead, scopedCloser, strayCloser, children, groupEnd, group, commaStep, commaExpression,
 	call, typeSpecifier, tag, colons, messageName, tilde, spanOperandItem, spanTail, spanStart,
 	semiStep, compound, equalDot, unset, tagSet, put, patternOf, patternUnit, blankUnit, otherUnits, plainUnit, unit, errorUnits,
 	binary, prefix, postfix, colonTaken, colonError, chain, flat, dotOperator, implicitTimes, inequality, plus, times, specs, table,
@@ -1798,7 +1799,8 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	];
 	unhandledItem = ParseAction[$unhandledCharacter ~~ ws, errorTokenItem[Token`Error`UnhandledCharacter, #1, #2] &];
 	strayItem = ParseAction[syntaxToken["stray_character"] ~~ ws, errorTokenItem[Token`Error`UnhandledCharacter, #1, #2] &];
-	errorUnits = ParseChoice[letterlikeItem, unterminatedStringItem, unterminatedCommentItem, unsupportedItem, unhandledItem, strayItem];
+	commentCloserItem = ParseAction[ParseLiteral["*)"] ~~ ws, errorTokenItem[Token`Error`UnexpectedCommentCloser, #1, #2] &];
+	errorUnits = ParseChoice[letterlikeItem, unterminatedStringItem, unterminatedCommentItem, unsupportedItem, unhandledItem, strayItem, commentCloserItem];
 	errorToken = ParseChoice[ParseCondition[numberItem, finalOperandQ], errorUnits];
 	(* where no operand begins: an operand left out *)
 	expectedOperand = ParseAction[ParseSucceed[Null], errorItem[Token`Error`ExpectedOperand] &];
