@@ -19,6 +19,7 @@ RelatedGuides: [WolframParser]
 
 - The match is *anchored* to the current position (as if *regex* began with [StartOfString]()); [ParseRegex]() does not search forward for a match later in the input.
 - Matching is *greedy*: the longest substring *regex* allows from the current position is taken, and the position advances past it.
+- The match is sought in a stretch of the input from the current position, widened while it could cut a match short, so a token costs that stretch and not the rest of the input; a failure at a character no match of *regex* begins with is final.
 - The result is the matched substring, kept as a [String](); wrap it in [ParseAction]() to convert it — for example [FromDigits]() for an integer.
 - On no match the parse fails, with the pattern reported as the expected token in the form `regex /…/` and `"Found"` the character at the current position.
 - A pattern that can match the empty string (such as `[0-9]*`) always succeeds, consuming as few as zero characters.

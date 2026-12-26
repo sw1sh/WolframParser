@@ -1163,8 +1163,20 @@ VerificationTest[
         {fa /@ {"[0-9]+", "[^\"\\\\]+", "(?i)stop", "\\d{3}", "a|b", "(ab)c", "x?y", "\\bfoo", "[]x]y"},
          ml /@ {"[0-9]+", "ab{2,3}c", "\\d{3}-\\d{4}", "a*"}}
     ],
-    {{"[0-9]", "[^\"\\\\]", "(?i)s", "\\d", None, None, None, None, "[]x]"}, {Infinity, 24, 132, Infinity}},
+    {{"[0-9]", "[^\"\\\\]", "(?i)s", "\\d", "(?:a|b)", "a", "(?:x|y)", None, "[]x]"}, {Infinity, 24, 132, Infinity}},
     TestID -> "ParseRegex: a regex's first atom and a bound on its match length, where they can be told"
+]
+
+VerificationTest[
+    Wolfram`Parser`Private`regexFirstAtom /@ {"(?>ab|c)", "(?:a)?+b", "a*", "a|", "(?=a)b", "\\x{41}b", "[`]?+(?>\\\\\\[|[a-z])"},
+    {"(?:a|c)", "(?:a|b)", None, None, None, "\\x{41}", "(?:[`]|(?:\\\\|[a-z]))"},
+    TestID -> "ParseRegex: the first character of a group, of an alternation, and of an atom that may match nothing; none of a regex that may match nothing"
+]
+
+VerificationTest[
+    Wolfram`Parser`Private`regexFailureFinalQ["(?>[a-z][a-z0-9]*+|`[a-z]+)", "1" <> StringRepeat["a", 40], 1, 8],
+    True,
+    TestID -> "ParseRegex: a failure at a character no alternative begins with does not widen the window"
 ]
 
 VerificationTest[

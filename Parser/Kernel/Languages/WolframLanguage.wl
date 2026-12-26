@@ -249,7 +249,8 @@ grammar[alg_] := Module[{wsLine, wsAll, nested, top, statement},
 (* The expression parser whose operands and postfix operators are followed
 	by the whitespace ws; brackets hold expressions of nested. *)
 expressionParser[alg_, ws_, wsAll_, nested_] := Module[
-	{after, operator, postfixOperator, leaf, nullLeaf, symbolLeaf, blankLeaf, otherUnits, plainUnit, unit, patternUnit,
+	{after, operator, postfixOperator, leaf, nullLeaf, symbolLeaf, blankLeaf, patternBlankLeaf, otherUnits, plainUnit, unit, patternUnit,
+	blankUnit, colonTaken, inGroup, optionalRight,
 	items, comma, call, part, messageName, word, messageOperand, messagePattern, derivative, span, spans, bareSpan, bareSpans, spanStart, compound, tagSet, put,
 	binary, prefix, postfix, flat, plus, relation, relationOp, implicit, specs, table, information, dot, setOperator, unset,
 	longOperator, longPostfixOperator, longSpecs, longGroups, longCalls, integrals, integrandOperand, divisible,
@@ -262,10 +263,13 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 	leaf[p_, kind_] := SpannedToken[p, ws, alg["Leaf"][kind, #] &];
 	nullLeaf[x_Missing] := alg["Leaf"]["Symbol", "Null"];
 	nullLeaf[x_] := x;
+	(* an expression in brackets, a scope of its own: within a pattern, the operands in it take a : *)
+	inGroup = ParseScoped["Group", RecRef[nested]];
 
 	(* --- operands --- *)
 	symbolLeaf = SpannedToken[syntaxToken["symbol"], ws, alg["Leaf"]["Symbol", #] &];
 	blankLeaf = SpannedToken[syntaxToken["named_blank"], ws, alg["Leaf"]["Blank", #] &];
+	patternBlankLeaf = SpannedToken[ParseCondition[syntaxToken["named_blank"], ! StringEndsQ[#, "."] &], ws, alg["Leaf"]["Blank", #] &];
 	(* a long name, as it is spelt or as its character *)
 	longOperator[name_String] := after[ParseChoice @@ (ParseLiteral /@ longNameSpellings[name]), wsAll];
 	longPostfixOperator[name_String] := after[ParseChoice @@ (ParseLiteral /@ longNameSpellings[name]), ws];
@@ -275,12 +279,12 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 	items[close_String] := items[{close}];
 	items[closes_List] := ParseChoice[
 		ParseAction[ParseLookahead[ParseChoice @@ (ParseLiteral /@ closes)], {} &],
-		ParseAction[ParseSepBy[ParseOptional[RecRef[nested]], comma], Function[nullLeaf /@ {##}]]
+		ParseAction[ParseSepBy[ParseOptional[inGroup], comma], Function[nullLeaf /@ {##}]]
 	];
 
 	patternRight = RecCell[]; spanOperand = RecCell[]; compoundOperand = RecCell[]; tagLeft = RecCell[]; tagRight = RecCell[];
 	integrandOperand = RecCell[]; spans = RecCell[]; bareSpans = RecCell[]; prefixAhead = RecCell[]; putRight = RecCell[];
-	messageOperand = RecCell[]; messagePattern = RecCell[];
+	messageOperand = RecCell[]; messagePattern = RecCell[]; optionalRight = RecCell[];
 
 	(* \[LeftFloor] x \[RightFloor] and the other brackets of long names *)
 	longGroups = Map[Function[g,
@@ -307,10 +311,23 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		$longNameTable["Integrals"]
 	];
 
-	(* a name, or n:patt: the name binds its pattern wherever it stands;
-		within the pattern a : is Optional's *)
-	patternUnit = ParseAction[symbolLeaf ~~ ParseOptional[ParseAction[operator[":"] ~~ RecRef[patternRight], #2 &]],
-		Function[{name, pattern}, If[MissingQ[pattern], name, alg["Binary"]["Pattern", name, pattern]]]
+	(* a : after an operand is the operand's, as CodeParser reads it: n:patt binds the name to its
+		pattern, and a : after the pattern, or after a blank but _., makes an Optional; after any other
+		operand a : is no operator. Within a pattern, a group inside it set aside, the operands take
+		none: x:_:0 is an Optional of x:_ *)
+	colonTaken = ParseCondition[ParseScope[], ! MatchQ[#, {___, "Pattern"}] &];
+	patternUnit = ParseAction[symbolLeaf ~~ ParseOptional[ParseAction[operator[":"] ~~ colonTaken ~~ RecRef[patternRight] ~~
+			ParseOptional[ParseAction[operator[":"] ~~ RecRef[optionalRight], #2 &]],
+		{#3, #4} &
+	]],
+		Function[{name, s}, Which[
+			MissingQ[s], name,
+			MissingQ[s[[2]]], alg["Binary"]["Pattern", name, s[[1]]],
+			True, alg["Binary"]["Optional", alg["Binary"]["Pattern", name, s[[1]]], s[[2]]]
+		]]
+	];
+	blankUnit = ParseAction[patternBlankLeaf ~~ ParseOptional[ParseAction[operator[":"] ~~ colonTaken ~~ RecRef[optionalRight], #3 &]],
+		If[MissingQ[#2], #1, alg["Binary"]["Optional", #1, #2]] &
 	];
 	(* ;; b and ;; at the start: Span[1, ...] *)
 	spanStart = ParseAction[bareSpan, Function[f, f[alg["Leaf"]["Integer", "1"]]]];
@@ -328,7 +345,7 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		leaf[$string, "String"],
 		leaf[$slot, "Slot"],
 		leaf[$out, "Out"],
-		ParseAction[after[ParseLiteral["("], wsAll] ~~ RecRef[nested] ~~ after[ParseLiteral[")"], ws],
+		ParseAction[after[ParseLiteral["("], wsAll] ~~ inGroup ~~ after[ParseLiteral[")"], ws],
 			alg["Group"]["Paren", {#2}] &
 		],
 		ParseAction[after[ParseLiteral["{"], wsAll] ~~ items["}"] ~~ after[ParseLiteral["}"], ws],
@@ -342,7 +359,7 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		spanStart, information, Sequence @@ longGroups, Sequence @@ integrals
 	];
 	plainUnit = ParseChoice[symbolLeaf, otherUnits];
-	unit = ParseChoice[patternUnit, otherUnits];
+	unit = ParseChoice[patternUnit, blankUnit, otherUnits];
 
 	(* --- postfix operators that read operands of their own --- *)
 	call = ParseAction[after[longest["["], wsAll] ~~ ParseNotFollowedBy[ParseLiteral["["]] ~~ items["]"] ~~ after[ParseLiteral["]"], ws],
@@ -484,8 +501,7 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		"Unset", {{"Postfix", ParseAction[unset, Function[o, Function[x, alg["Postfix"][x, "Unset"]]]]}},
 		"Put", If[head === "Put", {{"Postfix", put}}, {}],
 		"Compound", {{"Postfix", compound}},
-		"Pattern", {},
-		"Optional", {{"InfixL", binary[s, head]}},
+		"Pattern" | "Optional", {},
 		"Ternary", {{"Ternary", operator[s], ParseAction[operator[s], Function[o, Function[{l, m, r}, alg["Call"][m, {l, r}]]]]}},
 		"Prefix", {{"Prefix", If[head === "NotNot",
 			ParseAction[operator[s], Function[o, Function[x, alg["Prefix"]["Not", alg["Prefix"]["Not", x]]]]],
@@ -538,7 +554,8 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 	(* what begins an operand with an operator: a prefix operator, a << or an integral *)
 	SetRec[prefixAhead, ParseChoice @@ Join[Cases[specs, {_, {"Prefix", p_}} :> p], {operator["<<"]}, longOperator /@ $longNameTable["Integrals"][[All, 1]]]];
 	SetRec[integrandOperand, table[unit, $integralPrecedence]];
-	SetRec[patternRight, table[plainUnit, $codeParserPrecedence["Fake`PatternColon"]]];
+	SetRec[patternRight, ParseScoped["Pattern", table[plainUnit, $codeParserPrecedence["Fake`PatternColon"]]]];
+	SetRec[optionalRight, table[unit, $codeParserPrecedence["Fake`OptionalColon"]]];
 	SetRec[putRight, table[unit, $codeParserPrecedence["GreaterGreater"]]];
 	(* a span's operand: what binds more tightly than ;;, and a prefix operator of any precedence,
 		as in any other operand, its operand all that binds more tightly than it, as CodeParser reads
@@ -554,7 +571,7 @@ expressionParser[alg_, ws_, wsAll_, nested_] := Module[
 		pattern, its default too; a string its value; a word of one token its text; else a group, a
 		<< and its file, a query, or a prefix operator and its operand, all that binds more tightly
 		than it *)
-	SetRec[messagePattern, table[ParseChoice[patternUnit, blankLeaf], $codeParserPrecedence["Fake`OptionalColon"] - 1]];
+	SetRec[messagePattern, table[ParseChoice[patternUnit, blankUnit, blankLeaf], $codeParserPrecedence["Fake`OptionalColon"] - 1]];
 	SetRec[messageOperand, ParseChoice[
 		ParseAction[ParseLookahead[syntaxToken["message_pattern_start"]] ~~ RecRef[messagePattern], #2 &],
 		leaf[$string, "String"],
@@ -1718,15 +1735,15 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	letterlikeItem, unterminatedStringItem, unterminatedCommentItem, unsupportedItem, unhandledItem, strayItem, expectedOperand,
 	errorToken, leafAhead, operandAhead, scopedCloser, strayCloser, children, groupEnd, group, commaStep, commaExpression,
 	call, typeSpecifier, tag, colons, messageName, tilde, spanOperandItem, spanTail, spanStart,
-	semiStep, compound, equalDot, unset, tagSet, put, patternUnit, otherUnits, plainUnit, unit, errorUnits,
-	binary, prefix, postfix, optionalColon, chain, flat, dotOperator, implicitTimes, inequality, plus, times, specs, table,
-	expression, gap, patternRight, spanOperand, compoundOperand, tagLeft, tagRight, tildeOperand, spanStartCell,
+	semiStep, compound, equalDot, unset, tagSet, put, patternOf, patternUnit, blankUnit, otherUnits, plainUnit, unit, errorUnits,
+	binary, prefix, postfix, colonTaken, colonError, chain, flat, dotOperator, implicitTimes, inequality, plus, times, specs, table,
+	expression, gap, patternRight, optionalRight, spanOperand, compoundOperand, tagLeft, tagRight, tildeOperand, spanStartCell,
 	longOp, longPrefix, longPostfix, longBinary, longSpecs, longGroups, longCalls, groupOf, callOf, commaOperator, commaAhead,
 	closerAhead, differentialAhead, integralItem, integrandOperand, implicitTimesFirst, prefixAhead, prefixedTable, postfixSpellingItem
 	},
 
 	patternRight = RecCell[]; spanOperand = RecCell[]; compoundOperand = RecCell[]; tagLeft = RecCell[]; tagRight = RecCell[];
-	tildeOperand = RecCell[]; spanStartCell = RecCell[]; integrandOperand = RecCell[]; prefixAhead = RecCell[];
+	tildeOperand = RecCell[]; spanStartCell = RecCell[]; integrandOperand = RecCell[]; prefixAhead = RecCell[]; optionalRight = RecCell[];
 	(* the trivia before a chain's later operator that its operand's own
 		does not cover: none where an operand takes all trivia after it *)
 	gap = If[ws === wsAll, ParseSucceed[{}], wsAll];
@@ -1939,10 +1956,28 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 
 	(* --- the operands of the table --- *)
 
-	(* x:patt, the name binding its pattern; within the pattern a : is
-		Optional's *)
-	patternUnit = ParseAction[symbolItem ~~ ParseOptional[ParseAction[op[":"] ~~ RecRef[patternRight], step[{}, kids[#1], #2] &]],
-		Function[{name, s}, If[MissingQ[s], name, stepsItem[CodeParser`BinaryNode, Pattern, name, {s}]]]
+	(* a : after an operand is the operand's, as CodeParser reads it: x:patt
+		binds the name to its pattern, and a : after the pattern, or after a
+		blank, makes an Optional; an operand left out binds a pattern as a
+		name does, and a : after any other operand is an error (colonError).
+		Within a pattern, where the scope's last but an integrand's is the
+		pattern's, the operands take none: x:_:0 is an Optional of x:_ *)
+	colonTaken = ParseCondition[ParseScope[], ! MatchQ[DeleteCases[#, "Integrand"], {___, "Pattern"}] &];
+	patternOf[nameItem_] := ParseAction[nameItem ~~ ParseOptional[ParseAction[op[":"] ~~ colonTaken ~~ RecRef[patternRight] ~~
+			ParseOptional[ParseAction[op[":"] ~~ RecRef[optionalRight], step[{}, kids[#1], #2] &]],
+		{step[{}, kids[#1], #3], #4} &
+	]],
+		Function[{n, s}, Which[
+			MissingQ[s], n,
+			MissingQ[s[[2]]], stepsItem[CodeParser`BinaryNode, Pattern, n, {s[[1]]}],
+			True, stepsItem[CodeParser`BinaryNode, Optional, stepsItem[CodeParser`BinaryNode, Pattern, n, {s[[1]]}], {s[[2]]}]
+		]]
+	];
+	patternUnit = patternOf[symbolItem];
+	(* a blank, and _:v its Optional; a : after _. is an error *)
+	blankUnit = ParseAction[ParseCondition[blankItem, patternLikeQ] ~~
+		ParseOptional[ParseAction[op[":"] ~~ colonTaken ~~ RecRef[optionalRight], step[{}, kids[#1], #3] &]],
+		If[MissingQ[#2], #1, stepsItem[CodeParser`BinaryNode, Optional, #1, {#2}]] &
 	];
 	(* ;; b and ;; at the start: Token`Fake`ImplicitOne before it *)
 	spanStart = ParseAction[spanTail, #[implicitItem[Token`Fake`ImplicitOne]] &];
@@ -1953,7 +1988,7 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 		group["[", "]", CodeParser`GroupSquare], getItem, spanStart, Sequence @@ longGroups, integralItem
 	];
 	plainUnit = ParseChoice[symbolItem, otherUnits, errorUnits, expectedOperand];
-	unit = ParseChoice[patternUnit, otherUnits, errorUnits, expectedOperand];
+	unit = ParseChoice[patternUnit, blankUnit, otherUnits, errorUnits, patternOf[expectedOperand]];
 
 	(* --- operators whose parser gives the combining function --- *)
 	binary[s_String, head_] := ParseAction[op[s], Function[o, Function[{l, r}, stepsItem[CodeParser`BinaryNode, head, l, {step[{}, kids[o], r]}]]]];
@@ -1965,10 +2000,11 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	longBinary[name_String, head_] := ParseAction[longOp[name, wsAll], Function[o, Function[{l, r}, stepsItem[CodeParser`BinaryNode, head, l, {step[{}, kids[o], r]}]]]];
 	longPrefix[name_String, head_] := ParseAction[longOp[name, wsAll], Function[o, Function[x, concreteNode[CodeParser`PrefixNode, head, kids[o], x]]]];
 	longPostfix[name_String, head_] := ParseAction[longOp[name, ws], Function[o, Function[x, concreteNode[CodeParser`PostfixNode, head, kids[x], o]]]];
-	optionalColon = ParseAction[op[":"], Function[o, Function[{l, r}, stepsItem[
-		If[patternLikeQ[l], CodeParser`BinaryNode, CodeParser`SyntaxErrorNode], If[patternLikeQ[l], Optional, SyntaxError`ExpectedSymbol],
-		l, {step[{}, kids[o], r]}
-	]]]];
+	(* a : no operand takes: a SyntaxErrorNode of the operand before it alone and the
+		operand after, read as a pattern is *)
+	colonError = ParseAction[ParseAction[op[":"] ~~ colonTaken, #1 &] ~~ RecRef[patternRight], Function[{o, r}, Function[l,
+		stepsItem[CodeParser`SyntaxErrorNode, SyntaxError`ExpectedSymbol, l, {step[{}, kids[o], r]}]
+	]]];
 	(* a chain of one head, its later operators past a newline *)
 	chain[head_] := Function[{operands, operators}, stepsItem[CodeParser`InfixNode, head, First[operands],
 		MapThread[Append, {operators, Rest[operands]}]
@@ -1998,8 +2034,7 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 		"Unset", {{"Postfix", unset}},
 		"Put", {{"Postfix", put[s, concreteHead[row]]}},
 		"Compound", {{"Postfix", compound}},
-		"Pattern", {},
-		"Optional", {{"InfixR", optionalColon}},
+		"Pattern" | "Optional", {},
 		"Ternary", {{"Postfix", tilde}},
 		"Prefix", {{"Prefix", prefix[s, concreteHead[row]]}},
 		"Postfix", If[row["Head"] === "Unset", {}, {{"Postfix", postfix[s, concreteHead[row]]}}],
@@ -2026,6 +2061,8 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 		longCalls
 	];
 	specs = Join[specs, longSpecs];
+	(* the : of colonError binds tighter than any operator *)
+	specs = Append[specs, {Max[precedenceValue /@ specs[[All, 1]]] + 1, {"Postfix", colonError}}];
 
 	table[u_, min_Integer] := ParseOperatorTable[u, levelsAbove[specs, min], "FinalOperand" -> finalOperandQ];
 	(* the operators that bind more tightly than min, and the prefix ones of any precedence *)
@@ -2034,7 +2071,9 @@ concreteParser[ws_, wsAll_, nested_] := Module[
 	];
 	(* what begins an operand with an operator: a prefix operator, a << or an integral *)
 	SetRec[prefixAhead, ParseChoice @@ Join[Cases[specs, {_, {"Prefix", p_}} :> p], {op["<<"]}, longOp[#, wsAll] & /@ $longNameTable["Integrals"][[All, 1]]]];
-	SetRec[patternRight, table[plainUnit, $codeParserPrecedence["Fake`PatternColon"]]];
+	SetRec[patternRight, ParseScoped["Pattern", table[plainUnit, $codeParserPrecedence["Fake`PatternColon"]]]];
+	(* an Optional's value, where neither a pattern nor an integrand is the scope's last *)
+	SetRec[optionalRight, ParseScoped["Optional", table[unit, $codeParserPrecedence["Fake`OptionalColon"]]]];
 	(* a span's operand: what binds more tightly than ;;, and a prefix operator of any precedence,
 		as in any other operand, its operand all that binds more tightly than it, as CodeParser reads
 		it [W15 bug] *)

@@ -22,6 +22,8 @@ forms = {
     "a(*c*)b", "(a\nb)", "a.b.c", "a. b", "1.2.3", "a ** b ** c", "a<>b<>c", "a@*b@*c", "a/*b",
     "a<b<=c", "a == b", "a != b", "a==b===c", "a === b =!= c", "a&&!b", "a || b", "!a!", "!!a", "a!!", "a!!b", "a!=!b",
     "x_", "x_h", "x__", "x___h", "_", "__", "___", "_h", "___h", "_.", "x_.", "x_:0", "x:_:0", "_:0", "x:a:b", "x:(_|_)", "x:_.",
+    "a _:0", "a + x_:0", "a x:_:0", "-x:a:b", "a b:c:d e", "_:a b", "_:x:a:b", "x:a|_:0", "x:a;;b:c", "x:f[_:0]", "a^x_:0^2", "a?_:0",
+    "x_:a_:b", "x _ : 0", "a x_h:y:z", "x:;;b_:c", "x:a b;;c:d", "x:(a;;b:c)",
     "a_?b", "x_Integer?Positive", "f[x_?NumericQ]", "a|b|c", "x_ /; y", "f[x_] := y /; z", "f[x_:y]", "_h..", "x__..",
     "#", "#2", "#name", "#\"n\"", "##", "##2", "#1&[x]", "%", "%%", "%%%", "%3",
     "a -> b -> c", "a :> b", "{a->b, c:>d}", "a /. b -> c", "a //. b", "a = b = c", "a := b", "a ^= b", "a ^:= b", "a += b", "a -= b",
@@ -55,6 +57,7 @@ errorForms = {
     "??a", "a ?? b", "x + ??", "x + ?? b", "x + ?? + y", "?? + y", "f[??, a]", "f[a ??]", "f[a, ??]", "f[a ?? b]",
     "\\[Foo]", "\\[Alpha", "\\:00", "a \\", "a\\[Foo]b", "{\\[Foo], 1}", "f[a, \\]", "`", "a``b", "a`1", "1`2`3", "x + a` b", "f[a`, b]",
     "a ~f", "a ~ b", "a ~f~ b ~g", "a /: b", "a /: b c", "a /: ??", "f[x]:y", "1:2", "x_.:0", "(x_):0", "#:0", "x_:1:2",
+    "a 1:2", "a + 1:2 + 3", "1:2:3", "a + :0", ":0", "a _.:0", "a f[]:0", "_:1:x:2", "x:1:2:3",
     "a::", "a::1", "a::b::", "a :: b", "a::??", "a::\"b", "<<", "<< ", "a >>", "<<\"a", "a >> \"b", "<<a\\[b",
     "a,b", ",", ",a", "a,", "a,\nb", "a\n,b", "a, b\n, c", "{,}", "{a,,b}", "f[a,, ]",
     "a;;b;;", "a;;;;", "a; ;b", "a; ;", "a; ??", "a; )", "a; \"abc", "a;; ??", "f[a; )]", "#\"a", "a ;; !", "a ;; ++", "f[a ;; !]", "a ;; b ;; !", "a;!", "a; ++", "f[a;!]", "=[b]", "a=[b, c]", "x = =[b]", "(* a \\*) b", "(* ::Package:: \\*)"
@@ -78,7 +81,7 @@ longNameForms = {
     "\\[LeftAngleBracket]a", "{a\\[RightAngleBracket]}", "\\[LeftCeiling]a]", "f[\\[LeftFloor]a\\[RightFloor]]", "a\\[RightFloor]", "(a\\[RightCeiling])",
     (* integrals *)
     "\\[Integral] f", "\\[Integral]f g\\[DifferentialD]x", "a \\[DifferentialD] x", "\\[Integral] f \\[DifferentialD] x + 1", "\\[ContourIntegral] f \\[DifferentialD] z",
-    "\\[Integral]\\[Integral] f \\[DifferentialD] x \\[DifferentialD] y", "\[Integral]f\[DifferentialD]x",
+    "\\[Integral]\\[Integral] f \\[DifferentialD] x \\[DifferentialD] y", "\[Integral]f\[DifferentialD]x", "\\[Integral]a x_:0 \\[DifferentialD]y",
     (* whitespace, newlines and the invisible comma *)
     "a\\[InvisibleSpace]b", "a\\[NonBreakingSpace]b", "a\[NonBreakingSpace]b", "a\\[IndentingNewLine]b", "a\[LineSeparator]b", "f[a\\[InvisibleComma]b]", "a\\[InvisibleComma]b",
     (* what CodeParser does not read *)

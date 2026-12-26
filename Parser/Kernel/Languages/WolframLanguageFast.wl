@@ -1437,10 +1437,11 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 							];
 							sp--; mode = 3
 						],
-					(* a ;; and the span's frame *)
+					(* a ;; and the span's frame 9 {operand, count, plain}: within a pattern no operand of the
+						span takes a colon, as CodeParser reads x:a;;b:c *)
 					mode == 10,
 						t++;
-						sp++; base = 8 (sp - 1); fr[[base + 1]] = 9; fr[[base + 2]] = 1; fr[[base + 3]] = 1;
+						sp++; base = 8 (sp - 1); fr[[base + 1]] = 9; fr[[base + 2]] = 1; fr[[base + 3]] = 1; fr[[base + 4]] = pl;
 						mode = 11,
 					(* a span's operand, All where the first is left out; where the second is, the span ends
 						before its ;;, which begins a span of its own. A prefix operator, a << or an integral begins
@@ -1449,10 +1450,11 @@ $fastParseDeclaration = FunctionDeclaration[fastParse,
 						base = 8 (sp - 1); o = pTok[[5 t - 1]];
 						Which[
 							pTok[[5 t - 2]] == 9 && (pPrefix[[2 o + 1]] > 0 || o == pSpecial[[9]] || pIntegrals[[o + 1]] > 0) && ! (brackets == 0 && nls[[t]] == 1),
-								pMin = pSpecial[[17]]; pRbp = 0; pPlain = 0; mode = 1,
+								pMin = pSpecial[[17]]; pRbp = 0; pPlain = fr[[base + 4]]; mode = 1,
 							! ((pTok[[5 t - 2]] == 9 && pTok[[5 t - 1]] == pSpecial[[2]]) || (brackets == 0 && nls[[t]] == 1) || pTok[[5 t - 2]] == 0),
+								pPlain = fr[[base + 4]];
 								sp++; base = 8 (sp - 1); fr[[base + 1]] = 8; fr[[base + 2]] = t; fr[[base + 3]] = on; fr[[base + 4]] = brackets;
-								pMin = pSpecial[[17]]; pRbp = 0; pPlain = 0; mode = 1,
+								pMin = pSpecial[[17]]; pRbp = 0; mode = 1,
 							fr[[base + 2]] == 2,
 								t--; se = t; on++; out[[3 on]] = 18; out[[3 on + 1]] = fr[[base + 3]]; out[[3 on + 2]] = 0; sp--; mode = 3,
 							True,

@@ -445,7 +445,8 @@ makeFailure[pos_, expected_, found_] := Failure["ParseError", <|
 |>
 ]
 
-errToFailure[parseErr[pos_, expected_, found_]] := makeFailure[pos, expected, found]
+(* what alternatives expected at the place, each once: two alternatives may begin with one token *)
+errToFailure[parseErr[pos_, expected_, found_]] := makeFailure[pos, Replace[expected, list_List :> DeleteDuplicates[list]], found]
 
 safeChar[input_, pos_] :=
 	If[ pos > StringLength[input],
@@ -546,12 +547,13 @@ interpretDispatch[ParserCombinator["Character", pat_, _], input_, pos_] :=
 	regex as the expected token. *)
 (* The match is sought in a window of the input from the current position,
 	not in all of the rest, which taking at every token made a long input
-	quadratic. The window doubles while it cuts the input and the regex
+	quadratic; where a match reads its whole subject, the window bounds what
+	each token costs. The window doubles while it cuts the input and the regex
 	either finds no match or matches to its very end, so a token the window
 	cut is seen whole; only a token longer than the window whose regex
 	would also match a shorter prefix of it, by another alternative, could
 	be taken short. *)
-$regexWindow = 4096
+$regexWindow = 1024
 
 interpretDispatch[ParserCombinator["Regex", r_String, _], input_, pos_] :=
 	If[ regexLooksPastQ[r],
@@ -604,38 +606,69 @@ regexFailureFinalQ[r_String, input_String, pos_Integer, window_Integer] :=
 			regexMaxLength[r] <= window
 	]
 
-(* The regex that matches the one character a match of r begins with - r's
-	first atom, with r's leading flags - or None where that cannot be told: an
-	alternation at the top, a group, an anchor, or a first atom that may match
-	nothing. *)
+(* The regex that matches the one character a match of r begins with, r's
+	leading flags with it, or None where that cannot be told: an anchor, a
+	lookaround, a back reference, or a regex that may match nothing. A group is
+	told by its body, an alternation by its alternatives, and an atom that may
+	match nothing by it and what follows its repeat. *)
 regexFirstAtom::usage = "regexFirstAtom[r] gives the regex of the one character a match of r begins with, r's leading flags its own, or \
 None where that cannot be told."
 regexFirstAtom[r_String] := regexFirstAtom[r] = With[{flags = First[StringCases[r, StartOfString ~~ f : ("(?" ~~ ("i" | "m" | "s" | "x") .. ~~ ")") :> f, 1], ""]},
 	{rest = StringDrop[r, StringLength[flags]]},
-	flaggedAtom[flags, rest, regexAtomOf[rest]]
+	flaggedAtom[flags, rest, regexAtomOf[flags, rest]]
 ]
 
-regexAtomOf::usage = "regexAtomOf[rest] gives the first atom of the regex rest, or None for an alternation at the top, a group, an anchor \
-or a repeat."
-regexAtomOf[rest_String] := Which[
-	regexTopLevelAlternationQ[rest] || rest === "",
+regexAtomOf::usage = "regexAtomOf[flags, rest] gives {the regex of the first character of the regex rest, the flags its own, the length \
+of the atom, the group or the alternation it begins with}, or None for an anchor, a lookaround, a repeat or a back reference."
+regexAtomOf[flags_String, rest_String] := Which[
+	rest === "",
 		None,
+	regexTopLevelAlternationQ[rest],
+		With[{bar = NestWhile[alternationScan, {rest, Characters[rest], 1, 0, False}, alternationScanGoesOnQ][[3]] - 1},
+			With[{a = regexFirstAtom[flags <> StringTake[rest, bar - 1]], b = regexFirstAtom[flags <> StringDrop[rest, bar]]},
+				If[StringQ[a] && StringQ[b], {"(?:" <> a <> "|" <> b <> ")", StringLength[rest]}, None]
+			]
+		],
+	StringStartsQ[rest, "(?:" | "(?>"] || (StringStartsQ[rest, "("] && ! StringStartsQ[rest, "(?"]),
+		With[{scan = NestWhile[alternationScan, {rest, Characters[rest], 2, 1, False}, #[[4]] > 0 && #[[3]] <= StringLength[rest] &],
+				open = If[StringStartsQ[rest, "(?"], 3, 1]
+		},
+			With[{body = If[scan[[4]] > 0, None, regexFirstAtom[flags <> StringTake[rest, {open + 1, scan[[3]] - 2}]]]},
+				If[StringQ[body], {body, scan[[3]] - 1}, None]
+			]
+		],
 	StringStartsQ[rest, "["],
-		regexBracketExpression[rest],
+		With[{b = regexBracketExpression[rest]}, If[StringQ[b], {flags <> b, StringLength[b]}, None]],
 	StringStartsQ[rest, "\\"],
-		If[StringLength[rest] >= 2 && StringMatchQ[StringTake[rest, {2}], Except[DigitCharacter | Alternatives @@ Characters["bBAzZGKXRxupPNQEkgco"]]],
-			StringTake[rest, 2],
-			None
+		Which[
+			StringStartsQ[rest, "\\x{" | "\\p{" | "\\P{"] && StringContainsQ[rest, "}"],
+				With[{escape = First[StringCases[rest, StartOfString ~~ x : ("\\" ~~ ("x" | "p" | "P") ~~ "{" ~~ Shortest[___] ~~ "}") :> x, 1]]},
+					{flags <> escape, StringLength[escape]}
+				],
+			StringLength[rest] >= 2 && ! StringMatchQ[StringTake[rest, {2}], DigitCharacter | Alternatives @@ Characters["bBAzZGKXRxupPNQEkgco"]],
+				{flags <> StringTake[rest, 2], 2},
+			True,
+				None
 		],
 	StringContainsQ["()|*+?{}^$", StringTake[rest, 1]],
 		None,
 	True,
-		StringTake[rest, 1]
+		{flags <> StringTake[rest, 1], 1}
 ]
 
-flaggedAtom::usage = "flaggedAtom[flags, rest, atom] gives the atom with the flags, or None where none is, or where it may match nothing."
+flaggedAtom::usage = "flaggedAtom[flags, rest, atom] gives the regex of the first character of the regex rest from its first atom \
+{regex, length}, with that of what follows the atom's repeat where the repeat may match nothing, or None."
 flaggedAtom[_String, _String, None] := None
-flaggedAtom[flags_String, rest_String, atom_String] := If[StringStartsQ[StringDrop[rest, StringLength[atom]], "?" | "*" | "{0"], None, flags <> atom]
+flaggedAtom[flags_String, rest_String, {atom_String, length_Integer}] := With[{after = StringDrop[rest, length]},
+	If[ StringStartsQ[after, "?" | "*" | "{0"],
+		With[{next = regexFirstAtom[flags <> StringDrop[after,
+				StringLength[First[StringCases[after, StartOfString ~~ q : (("?" | "*" | ("{" ~~ Shortest[___] ~~ "}")) ~~ RepeatedNull["+" | "?", 1]) :> q, 1]]]
+			]]},
+			If[StringQ[next], "(?:" <> atom <> "|" <> next <> ")", None]
+		],
+		atom
+	]
+]
 
 (* the bracket expression r begins with, [...] or [^...] with escapes and POSIX classes inside, or
 	None: a scan over the state {r, its characters, where it goes on, its end, Missing[] while it
