@@ -912,7 +912,7 @@ wlInstructions[s_String] := With[{sym = Symbol["Wolfram`Parser`Languages`Wolfram
         Partition[prog[[3 ;; 3 prog[[2]] + 2]], 3]]]
 
 Scan[
-    Function[c, VerificationTest[wlProgramParts[c[[1]]], If[StringContainsQ[c[[1]], "\\\n"], None, c[[2]]], TestID -> "wl program: " <> ToString[c[[1]], InputForm]]],
+    Function[c, VerificationTest[wlProgramParts[c[[1]]], c[[2]], TestID -> "wl program: " <> ToString[c[[1]], InputForm]]],
     $wlStatementCases]
 VerificationTest[
     Union[WolframLanguageProgram /@ Join[$wlStatementFailures[[All, 1]], Select[$wlWarningCases, #[[2]] =!= {} &][[All, 1]]]],
@@ -956,6 +956,12 @@ VerificationTest[
             reading["f[1,"], reading["x = 1\nf[x"], reading["\"a\\qb"]}],
     {True, True, True, None, None, None},
     TestID -> "wl program: flatReading gives the program, or the failure of a quiet first statement as HeldNext gives it, else None"]
+VerificationTest[
+    {WolframLanguageProgram["f[1, \\\n    2]\n\ng = 3"] === WolframLanguageProgram["f[1, 2]\n\ng = 3"],
+        FromCharacterCode[First[WolframLanguageProgram["\"a\\\n  b\" <> \\\n\tc"]]],
+        WolframLanguageProgram["f[1, \\\n  2"]},
+    {True, "\"a\\\n  b\" <> c", None},
+    TestID -> "wl program: a source with line continuations is read without them, one in a string left to the string"]
 VerificationTest[
     Developer`PackedArrayQ /@ WolframLanguageProgram["f[x_] := x^2\n\ng[1]"],
     {True, True, True},
