@@ -2180,7 +2180,7 @@ $fastProgramTextDeclaration = FunctionDeclaration[fastProgramText,
 			If[ flat[[1]] != 0, flat,
 				(* with keep 1, the program's parts but the end, and the end, each a row of three after the program *)
 				rows = If[ptKeep == 1, flat[[5 + flat[[2]]]] + 1, 0];
-				m = Length[flat] - 3 rows;
+				m = Length[flat] - (3 rows);
 				out = Native`UncheckedArray[0, m + n + 3 rows];
 				i = 1; While[i <= m, out[[i]] = flat[[i]]; i++];
 				i = 1; While[i <= n, out[[m + i]] = codes[[i]]; i++];
