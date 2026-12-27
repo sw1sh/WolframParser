@@ -1029,7 +1029,29 @@ linearEscapeStep[characters_List, at_Integer, "(", pieces_List, text_String] := 
 		""
 	}
 ]
-linearEscapeStep[_List, at_Integer, ")" | "!", pieces_List, text_String] := {at + 2, pieces, text}
+linearEscapeStep[_List, at_Integer, ")", pieces_List, text_String] := {at + 2, pieces, text}
+(* A \! in a group before a group, blanks between them, reads it as input: LinearBoxes of its boxes,
+	which the kernel reads before the boxes around it. Right before a box operator that takes a box
+	before it, it is that box, the character \:f7c1 that \! stands for; before any other token,
+	reading stops there (bangStop) [WL 15.0.0]. *)
+linearEscapeStep[characters_List, at_Integer, "!", pieces_List, pending_String] := With[
+	{next = at + 2 + LengthWhile[Drop[characters, at + 1], MemberQ[{" ", "\t", "\n", "\r"}, #] &]},
+	Which[
+		next < Length[characters] && characters[[next]] === "\\" && characters[[next + 1]] === "(",
+			With[{close = groupClose[characters, next + 2]}, {
+				First[close],
+				{
+					{"Box", LinearBoxes[innerGroup[StringJoin[Take[characters, {next + 2, If[Last[close] === 0, First[close] - 3, Length[characters]]}]], next + 1]]},
+					textFlushed[{at, pieces, pending}]
+				},
+				""
+			}],
+		next === at + 2 && next < Length[characters] && characters[[next]] === "\\" && MemberQ[{"^", "_", "/", "&", "+"}, characters[[next + 1]]],
+			{at + 2, {{"Box", "\:f7c1"}, textFlushed[{at, pieces, pending}]}, ""},
+		True,
+			Sow[bangStop[characters, next, next > at + 2], linearStop]; {at + 2, pieces, pending}
+	]
+]
 linearEscapeStep[_List, at_Integer, op : "^" | "_" | "%" | "&" | "+" | "/" | "@", pieces_List, text_String] :=
 	{at + 2, {{"Op", op, at}, textFlushed[{at, pieces, text}]}, ""}
 linearEscapeStep[_List, at_Integer, "`", pieces_List, text_String] := {at + 2, {{"Form"}, textFlushed[{at, pieces, text}]}, ""}
@@ -1040,6 +1062,33 @@ linearEscapeStep[_List, at_Integer, " ", pieces_List, text_String] := {at + 2, {
 linearEscapeStep[_List, at_Integer, "t", pieces_List, text_String] := {at + 2, {{"Box", "\t"}, textFlushed[{at, pieces, text}]}, ""}
 linearEscapeStep[_List, at_Integer, "n", pieces_List, text_String] := {at + 2, {{"Box", "\n"}, textFlushed[{at, pieces, text}]}, ""}
 linearEscapeStep[_List, at_Integer, c_String, pieces_List, text_String] := {at + 2, pieces, text <> "\\" <> c}
+
+bangStop::usage = "bangStop[characters, at, blank] gives where reading stops at the token at at after a \\! in a group's text, blanks \
+between them where blank is True: {its first character, the caret's place, False}."
+bangStop[characters_List, at_Integer, blank_] := Which[
+	at > Length[characters], {at, at, False},
+	characters[[at]] === "\"", {at, stringEnd[characters, at], False},
+	characters[[at]] === "(" && at < Length[characters] && characters[[at + 1]] === "*", {at, at + 2, False},
+	characters[[at]] === "\\" && at < Length[characters] && !MemberQ[{"[", ":"}, characters[[at + 1]]], {at, If[TrueQ[blank], at, at + 2], False},
+	True, {at, at - 1 + operandEnd[StringJoin[Drop[characters, at - 1]]], False}
+]
+
+(* where the caret goes after a \! that does not read: past a token that begins an expression, an
+	operand, a prefix operator, a query's ?, a << and its file or a bracket that opens one; at any
+	other token [WL 15.0.0] *)
+operandEnd::usage = "operandEnd[s] gives the place past the first token of the text s where it begins an expression, the file of a << \
+with it, else 1."
+operandEnd[s_String] := With[{lexed = lexedCodes[paddedCodes[ToCharacterCode[s]]]},
+	Which[
+		tokenKind[lexed, 1] === $tkOperator && tokenOperator[lexed, 1] === $fastGet && tokenCount[lexed] > 1 && tokenKind[lexed, 2] === $tkFile,
+			tokenEnd[lexed, 2],
+		MemberQ[{$tkName, $tkBlank, $tkInteger, $tkReal, $tkString, $tkSlot, $tkOut, $tkOpenParen, $tkOpenCurly, $tkOpenAssociation}, tokenKind[lexed, 1]] ||
+			tokenKind[lexed, 1] === $tkOperator && (KeyExistsQ[$fastPrefixTable, tokenOperator[lexed, 1]] || tokenOperator[lexed, 1] === $fastQuestion),
+			tokenEnd[lexed, 1],
+		True,
+			1
+	]
+]
 
 (* where the group whose text begins at from closes: {past its \), how many \( are left open} *)
 groupClose::usage = "groupClose[characters, from] gives {where reading goes on after the \\) that closes the group from from on, how \
@@ -1052,6 +1101,23 @@ groupScanStep[{characters_List, at_Integer, depth_Integer}] /; characters[[at]] 
 	{characters, at + 2, depth + Switch[characters[[at + 1]], "(", 1, ")", -1, _, 0]}
 groupScanStep[{characters_List, at_Integer, depth_Integer}] /; characters[[at]] === "\"" := {characters, stringEnd[characters, at], depth}
 groupScanStep[{characters_List, at_Integer, depth_Integer}] := {characters, at + 1, depth}
+
+(* the groups read as input within a group of linear syntax, where the kernel says where one does
+	not read *)
+linearNestedSpans::usage = "linearNestedSpans[s] gives {first, last} of each group read as input, \\!\\(...\\), within the group of linear \
+syntax s, at any depth, in the order they begin."
+linearNestedSpans[s_String] := Reverse @ linkedItems @ Last @ NestWhile[nestedScanStep, {Characters[s], If[StringStartsQ[s, "\\!"], 3, 1], {}}, scanOnQ]
+
+nestedScanStep::usage = "nestedScanStep[{characters, at, spans}] gives the scan's state past the escape, the string or the character at at, \
+with the span of a group read as input that begins there, spans a linked list."
+nestedScanStep[{characters_List, at_Integer, spans_List}] /; characters[[at]] === "\"" := {characters, stringEnd[characters, at], spans}
+nestedScanStep[{characters_List, at_Integer, spans_List}] /; characters[[at]] === "\\" && at < Length[characters] && characters[[at + 1]] === "!" :=
+	With[{next = at + 2 + LengthWhile[Drop[characters, at + 1], MemberQ[{" ", "\t", "\n", "\r"}, #] &]},
+		{characters, at + 2, If[next < Length[characters] && characters[[next]] === "\\" && characters[[next + 1]] === "(",
+			{{at, First[groupClose[characters, next + 2]] - 1}, spans}, spans]}
+	]
+nestedScanStep[{characters_List, at_Integer, spans_List}] /; characters[[at]] === "\\" && at < Length[characters] := {characters, at + 2, spans}
+nestedScanStep[{characters_List, at_Integer, spans_List}] := {characters, at + 1, spans}
 
 (* a string in a group's text, its \( and \) its own characters *)
 stringEnd::usage = "stringEnd[characters, from] gives the place past the string whose quote is at from, or past the characters where it \

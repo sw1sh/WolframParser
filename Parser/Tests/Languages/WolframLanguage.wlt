@@ -1067,6 +1067,25 @@ VerificationTest[
         {"\\(x\\%y\\)", "\\!\\(x\\^a\\%b\\%c\\)", "\\!\\(\\%\\(x\\%y\\)\\)", "\\!\\(\\*\\)", "\\!\\(\\*x y\\)", "\\!\\(\\*x\\^2\\)", "\\!\\(\\*1\\)"}],
     {{4, 6, False}, {12, 14, False}, {5, 7, False}, {7, 9, True}, {9, 10, False}, {8, 10, True}, {7, 8, False}},
     TestID -> "wl linear: text that is no linear syntax is LinearBoxes of the Failure that says where its reading stops"]
+VerificationTest[
+    Map[WolframLanguageHeld,
+        {"\\(a + \\!\\(x\\^2\\)\\)", "\\!\\(a \\!\\(x\\) b\\)", "\\!\\(\\!\\(\\!\\(x\\)\\)\\)", "\\(a\\^\\! \t\\(b\\)\\)", "\\(\\!\\^2\\)", "\\!\\(\"\\!\\(x\\)\" \\!\\(y\\)\\)"}],
+    {{HoldComplete[RowBox[{"a", "+", LinearBoxes[SuperscriptBox["x", "2"]]}]]}, {HoldComplete[LinearBoxes[RowBox[{"a", LinearBoxes["x"], "b"}]]]},
+     {HoldComplete[LinearBoxes[LinearBoxes[LinearBoxes["x"]]]]}, {HoldComplete[SuperscriptBox["a", LinearBoxes["b"]]]}, {HoldComplete[SuperscriptBox["\:f7c1", "2"]]},
+     {HoldComplete[LinearBoxes[RowBox[{"\"\\!\\(x\\)\"", LinearBoxes["y"]}]]]}},
+    TestID -> "wl linear: a \\! in a group before a group, blanks between them, is LinearBoxes of its boxes; before a box operator it is its box"]
+VerificationTest[
+    Map[Function[s, Replace[WolframLanguageHeld[s], {HoldComplete[f_Failure | LinearBoxes[f_Failure]]} :> {f["Position"], f["End"], f["Escape"]}]],
+        {"\\(a \\! b\\)", "\\(\\!\\)", "\\(\\! \\^2\\)", "\\(\\![x]\\)", "\\(\\! -> 1\\)", "\\(\\! ++ 1\\)", "\\(\\! << a b\\)", "\\(\\! ?\\)", "\\(\\! \"s\"\\)",
+         "\\(\\! (* c *)\\)", "\\(\\!\\@x\\)"}],
+    {{8, 9, False}, {5, 5, False}, {6, 6, False}, {5, 5, False}, {6, 6, False}, {6, 8, False}, {6, 10, False}, {6, 7, False}, {6, 9, False},
+     {6, 8, False}, {5, 7, False}},
+    TestID -> "wl linear: a \\! in a group before another token stops reading there, the caret past a token that begins an expression, else at it"]
+VerificationTest[
+    Map[Function[s, {Replace[WolframLanguageHeld[s], f_Failure :> wlStop[f]], WolframLanguageSyntaxLength[s]}],
+        {"\\!>>a", "\\!<<a", "\\!>>>a", "x \\!>>a", "\\!>>", "\\! << a", "\\!<<\"f\""}],
+    {{{6, False}, 2}, {{6, False}, 2}, {{7, False}, 2}, {{8, False}, 4}, {{3, False}, 2}, {{8, False}, 3}, {{8, False}, 2}},
+    TestID -> "wl linear: a \\! before <<, >> or >>> stops reading past its file, or at the operator with none"]
 
 (* a colon after a pattern gives its default, and only there; a tilde's operands read as a notebook reads them *)
 VerificationTest[

@@ -316,8 +316,9 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 				];
 				k++; base = 2 + 5 (k - 1);
 				out[[base + 3]] = i; out[[base + 5]] = If[bang == 1, Max[nl, bnl], nl];
+				(* the end right after a \! that reads none and a <<, >> or >>> is where the lexer stops *)
 				If[ status != 0 || i > n,
-					out[[base + 1]] = 0; out[[base + 2]] = 0; out[[base + 4]] = i; done = 1,
+					out[[base + 1]] = 0; out[[base + 2]] = 0; out[[base + 4]] = i; If[bang == 1, status = Max[status, 1]]; done = 1,
 					c = lexCodes[[i]]; cl = If[c > 65535, 5, lexClasses[[c + 1]]]; op = 0; kind = 0; j = i + 1; start = i;
 					If[c == 92 && lnAt != i, lnAt = i; lnVal = lexLongName[lexCodes, lexLongOps, i, n]];
 					(* after >> or >>>, as a notebook reads it, a file alone, or else all that follows code: a
@@ -500,8 +501,9 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 					If[kind == 10 || kind == 12 || kind == 14 || kind == 16, nest++];
 					If[(kind == 11 || kind == 13 || kind == 15 || kind == 17) && nest > 0, nest--];
 					out[[base + 1]] = kind; out[[base + 2]] = If[kind == 9, op, 0]; out[[base + 4]] = j;
-					(* the token after a \! that reads none is the last; the \! takes none *)
-					Which[bang == 2, bang = 1; k--, bang == 1 && status == 0, status = 1];
+					(* the token after a \! that reads none is the last, a <<, >> or >>> with its file; the \! takes
+						none *)
+					Which[bang == 2, bang = 1; k--, bang == 1 && status == 0 && file == 0, status = 1];
 					If[status != 0, done = 1];
 					i = j
 				]
@@ -2671,12 +2673,13 @@ tokensBefore[lexed_List, t_Integer] := Developer`ToPackedArray @ Join[
 	first token of the statement where reading stops, the token its warnings are read to and the
 	token they stop at. Where the lexer stops at its last token, the statements before it are read,
 	and the one where reading stops is the first that cannot be, the one that holds the token or one
-	before it. *)
+	before it; the lexer's stop at a file that a \! ends at, where the parser stops at its operator. *)
 readingStop::usage = "readingStop[lexed, program, n] gives None where the program reads the tokens lexed of n codes to their end, else \
 <|\"Failure\" -> the failure, \"Statement\" -> the first token of the statement where reading stops, \"To\" -> the token its warnings are \
 read to, \"Stop\" -> the token they stop at, 0 for none|>."
 readingStop[lexed_List, program_List, _Integer] /; lexerStatus[lexed] === 0 && parseStatus[program] =!= 1 := None
-readingStop[lexed_List, program_List, _Integer] /; lexerStatus[lexed] === 0 || parseStatus[program] === 1 && stopToken[program] < tokenCount[lexed] := <|
+readingStop[lexed_List, program_List, _Integer] /; lexerStatus[lexed] === 0 ||
+		parseStatus[program] === 1 && stopToken[program] < tokenCount[lexed] && ! fileStopQ[lexed, stopToken[program]] := <|
 	"Failure" -> stoppedFailure[lexed, stopToken[program]],
 	"Statement" -> statementToken[program],
 	"To" -> stopToken[program],
@@ -2690,15 +2693,23 @@ readingStop[lexed_List, program_List, n_Integer] := <|
 |>
 
 (* Where the lexer stops, the failure: the source ends in a string or a comment not closed, or holds
-	a character no token has; a file the lexer reads none of after <<, >> or >>>, at the start of
-	the operator, where the kernel's caret is. *)
+	a character no token has; a file the lexer reads none of after <<, >> or >>>, or none after a
+	\! that reads none, at the start of the operator, where the kernel's caret is. *)
 lexerFailure::usage = "lexerFailure[lexed, n] gives the failure of a source of n codes where the lexer stops."
 lexerFailure[lexed_List, n_Integer] /; lexerStatus[lexed] === 3 := fastFailure[n + 1, True]
 lexerFailure[lexed_List, _Integer] /; namelessFileQ[lexed, tokenCount[lexed]] := fastFailure[tokenStart[lexed, tokenCount[lexed] - 1], False]
 lexerFailure[lexed_List, _Integer] := fastFailure[tokenEnd[lexed, tokenCount[lexed]], False]
 
-namelessFileQ::usage = "namelessFileQ[lexed, t] is True where token t of lexed is a file the lexer read none of after <<, >> or >>>."
-namelessFileQ[lexed_List, t_Integer] := tokenKind[lexed, t] === $tkFile && operatorBeforeQ[lexed, t, $fastGet | $fastPut | $fastPutAppend]
+fileStopQ::usage = "fileStopQ[lexed, t] is True where token t of lexed is a <<, >> or >>> and the lexer stops right after it, at a file it \
+read some of or at the end, as it does after a \\! that reads none."
+fileStopQ[lexed_List, t_Integer] := lexerStatus[lexed] === 1 && t === tokenCount[lexed] - 1 &&
+	(tokenKind[lexed, t + 1] === $tkFile && tokenEnd[lexed, t + 1] > tokenStart[lexed, t + 1] || tokenKind[lexed, t + 1] === $tkEnd) &&
+	operatorBeforeQ[lexed, t + 1, $fastGet | $fastPut | $fastPutAppend]
+
+namelessFileQ::usage = "namelessFileQ[lexed, t] is True where token t of lexed is a file the lexer read none of after <<, >> or >>>, \
+or the end right after one of them."
+namelessFileQ[lexed_List, t_Integer] := MemberQ[{$tkFile, $tkEnd}, tokenKind[lexed, t]] && tokenEnd[lexed, t] === tokenStart[lexed, t] &&
+	operatorBeforeQ[lexed, t, $fastGet | $fastPut | $fastPutAppend]
 
 (* A statement's range: {its first instruction, its last, its first token, the token after it}. *)
 statementRanges::usage = "statementRanges[program] gives the range of each statement of a program read whole."
@@ -3370,6 +3381,8 @@ lexerStop[place : {codes_List, _, length_Integer}, lexed_List, program_List, k_I
 		placeOrEnd[place, unclosedComment[codes, If[k > 1, tokenEnd[lexed, k - 1], 1]], 0],
 	lexerStatus[lexed] === 1 && namelessFileQ[lexed, k],
 		placeOrEnd[place, tokenStart[lexed, k - 1], 1],
+	k > 1 && fileStopQ[lexed, k - 1],
+		tokenStop[place, lexed, k - 1],
 	newlineBefore[lexed, k] === 1 && parseStatus[program] === 0 && tokenStart[lexed, k] <= Length[codes] && nameStartCodeQ[codes[[tokenStart[lexed, k]]]] &&
 		tokenEnd[lexed, k] === tokenStart[lexed, k],
 		sourcePlace[place, lastNewline[codes, tokenStart[lexed, k]]],
