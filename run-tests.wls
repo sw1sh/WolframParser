@@ -23,15 +23,18 @@ PacletDirectoryLoad[FileNameJoin[{dir, "Parser"}]]
 Needs["Wolfram`Parser`"]
 
 files = Sort @ FileNames["*.wlt", FileNameJoin[{dir, "Parser", "Tests"}], Infinity]
-perFileTimeout = 300
+(* A guard against a hang, not a measure: a machine without the reader's compiled code compiles it in the first
+   file that uses it, which takes minutes. A test that runs when the limit is reached takes the abort for its own
+   result, Hold[Abort[]], and the file goes on. TPTP, EBNF and a SemanticNumber test of Parser need the internet. *)
+perFileTimeout = 900
 
 totalPass = 0
 totalFail = 0
 
 Scan[
     Function[f,
-        Module[{rep, p, fl},
-            rep = TimeConstrained[TestReport[f], perFileTimeout, $TimedOut];
+        Module[{rep, p, fl, seconds},
+            {seconds, rep} = AbsoluteTiming[TimeConstrained[TestReport[f], perFileTimeout, $TimedOut]];
             If[rep === $TimedOut,
                 totalFail += 1;
                 Print["  ", FileBaseName[f], ": *** TIMED OUT (>", perFileTimeout, "s) ***"]
@@ -40,7 +43,7 @@ Scan[
                 fl = Length @ rep["TestsFailedIndices"];
                 totalPass += p;
                 totalFail += fl;
-                Print["  ", FileBaseName[f], ": ", p, " / ", p + fl, If[fl > 0, "  (FAIL)", ""]];
+                Print["  ", FileBaseName[f], ": ", p, " / ", p + fl, If[fl > 0, "  (FAIL)", ""], "  ", Round[seconds], " s"];
                 If[fl > 0,
                     Scan[
                         Function[idx,
