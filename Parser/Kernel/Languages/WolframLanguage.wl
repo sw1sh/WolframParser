@@ -949,16 +949,22 @@ linkedItems[list_List] := First /@ Most[NestWhileList[Last, list, # =!= {} &]]
 	name from the box on either side, \( \) group, \* reads the input after it, and the rest is
 	rows of tokens, nested as their concrete syntax tree nests them. Text that is no linear syntax, a
 	\% after no script or a \* before no input, stops reading at its first such token: the group is
-	LinearBoxes of the Failure that says where [WL 15.0.0]. *)
+	LinearBoxes of the Failure that says where [WL 15.0.0]. A \! may have blanks and comments after
+	it, before its \(. *)
 linearHeld::usage = "linearHeld[s] gives the boxes of the linear syntax s, \\(...\\) or \\!\\(...\\), held, or LinearBoxes of the \
 Failure of text that is no linear syntax."
 linearHeld[s_String] := With[{interpret = StringStartsQ[s, "\\!"]},
-	{inner = StringTake[s, {If[interpret, 5, 3], If[StringEndsQ[s, "\\)"], -3, -1]}]},
+	{open = Which[!interpret, 1, StringStartsQ[s, "\\!\\("], 3, True, linearOpen[s]]},
+	{inner = StringTake[s, {Min[open + 2, StringLength[s] + 1], If[StringEndsQ[s, "\\)"], -3, -1]}]},
 	Replace[Reap[linearGroup[inner], linearStop], {
 		{boxes_, {}} :> ReplaceAll[HoldComplete @@ {If[interpret, LinearBoxes[boxes], boxes]}, linearInput[HoldComplete[e_]] :> e],
-		{_, {stops_List}} :> HoldComplete @@ {LinearBoxes[linearFailure[First[SortBy[stops, First]], If[interpret, 4, 2]]]}
+		{_, {stops_List}} :> HoldComplete @@ {LinearBoxes[linearFailure[First[SortBy[stops, First]], open + 1]]}
 	}]
 ]
+
+linearOpen::usage = "linearOpen[s] gives where the \\( of the linear syntax s begins, after its \\! and the blanks and comments \
+after it, by the lexer's tokens."
+linearOpen[s_String] := 2 + tokenStart[lexedCodes[paddedCodes[ToCharacterCode[StringDrop[s, 2]]]], 1]
 
 (* Where reading stops in a group's text, each scan says to linearStop, as {the first character of
 	the token there, the character past it, whether it is an escape of linear syntax read outside
@@ -991,7 +997,8 @@ linearGroup[s_String] := With[{pieces = linearPieces[s]},
 ]
 
 (* the pieces of a group's text: {"Text", t}, {"Box", boxes}, {"Op", o, at} for a box operator at at, and
-	{"Form"}; a newline or a tab in the text is whitespace, and \  \t \n are their boxes. The text is
+	{"Form"}; a newline or a tab in the text is whitespace, and \  \t \n are their boxes. A string in
+	the text is text as it is, its escapes and blanks its own [WL 15.0.0]. The text is
 	read an escape or a character at a time, the state {its characters, where it goes on, the pieces
 	read, a linked list, the text not yet a piece}. A scan's data rides in its state, not in a pure
 	function's body, which Wolfram 15 would walk at every step. *)
@@ -1008,6 +1015,9 @@ textFlushed[{_Integer, pieces_List, text_String}] := {{"Text", text}, pieces}
 linearPieceStep::usage = "linearPieceStep[{characters, at, pieces, text}] gives the state after the escape or the character at at."
 linearPieceStep[{characters_List, at_Integer, pieces_List, text_String}] /; characters[[at]] === "\\" && at < Length[characters] :=
 	Prepend[linearEscapeStep[characters, at, characters[[at + 1]], pieces, text], characters]
+linearPieceStep[{characters_List, at_Integer, pieces_List, unread_String}] /; characters[[at]] === "\"" := With[{end = stringEnd[characters, at]},
+	{characters, end, pieces, unread <> StringJoin[Take[characters, {at, end - 1}]]}
+]
 linearPieceStep[{characters_List, at_Integer, pieces_List, text_String}] :=
 	{characters, at + 1, pieces, text <> If[MemberQ[{"\n", "\r", "\t"}, characters[[at]]], " ", characters[[at]]]}
 
@@ -1040,7 +1050,14 @@ groupScanStep::usage = "groupScanStep[{characters, at, depth}] gives the scan's 
 the escape, at at."
 groupScanStep[{characters_List, at_Integer, depth_Integer}] /; characters[[at]] === "\\" && at < Length[characters] :=
 	{characters, at + 2, depth + Switch[characters[[at + 1]], "(", 1, ")", -1, _, 0]}
+groupScanStep[{characters_List, at_Integer, depth_Integer}] /; characters[[at]] === "\"" := {characters, stringEnd[characters, at], depth}
 groupScanStep[{characters_List, at_Integer, depth_Integer}] := {characters, at + 1, depth}
+
+(* a string in a group's text, its \( and \) its own characters *)
+stringEnd::usage = "stringEnd[characters, from] gives the place past the string whose quote is at from, or past the characters where it \
+is not closed."
+stringEnd[characters_List, from_Integer] :=
+	Min[Length[characters] + 1, 1 + Last @ NestWhile[stringScanStep, {characters, from + 1}, scanOnQ[#] && First[#][[Last[#]]] =!= "\"" &]]
 
 (* \* and the input after it, a string or a name and the brackets after it: the boxes it gives, held
 	where they are no string, and where the text goes on *)

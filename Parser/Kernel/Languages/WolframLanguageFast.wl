@@ -258,11 +258,13 @@ fastFailure[position_Integer, incomplete_] := Failure["ParseError", <|
 	k tokens its kind, operator, start, end (just past it) and newline mark
 	(1 where a newline outside a comment comes before it)}, the last token
 	the end. Status 1: the source holds a character no token has, where the
-	last token, the one that stops there, ends; 3: the source ends in a
-	string, a comment, a linear syntax's \( or a free-form input's =[ not
+	last token, the one that stops there, ends, or a \! before no linear
+	syntax, the token after it the last; 3: the source ends in a string, a
+	comment, a linear syntax's \! or \( or a free-form input's =[ not
 	closed. Whitespace and comments are in no token; after << and >> the
 	file is one token, and so is a \( to its \), the boxes of linear
-	syntax, a \! before it too, and a =[ to its ], free-form input.
+	syntax, a \! before it too, blanks and comments between, and a =[ to
+	its ], free-form input.
 	Its loop is kept small, which a compiler of typed code makes fast: a
 	comment, a quoted string or file, a path, a number, a slot, a blank's
 	head and linear syntax are each read by a typed function of its own,
@@ -278,7 +280,7 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 				status = 0, done = 0, scanning = 0, m = 0, a = 0, len = 0, base = 0, start = 0, tick = 0, r = 0, e2 = 0, lnAt = 0, lnVal = 0, nest = 0, pk = 0,
 				spOpen = lexSpecial[[1]], spClose = lexSpecial[[2]], spGet = lexSpecial[[3]], spPut = lexSpecial[[4]], spPutAppend = lexSpecial[[5]],
 				spUnset = lexSpecial[[6]], spSet = lexSpecial[[7]], spSpace = lexSpecial[[8]], spComma = lexSpecial[[9]], spNewline = lexSpecial[[10]],
-				spReplaceAll = lexSpecial[[11]], spDivide = lexSpecial[[12]], cap = 0
+				spReplaceAll = lexSpecial[[11]], spDivide = lexSpecial[[12]], cap = 0, bang = 0, bnl = 0
 		},
 			(* The tokens' room. The tokens are written with plain stores, so it holds the most a source of n
 				codes makes: 2 integers, then 5 a token for n + 1 tokens, as every token but the end takes at
@@ -313,7 +315,7 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 					]
 				];
 				k++; base = 2 + 5 (k - 1);
-				out[[base + 3]] = i; out[[base + 5]] = nl;
+				out[[base + 3]] = i; out[[base + 5]] = If[bang == 1, Max[nl, bnl], nl];
 				If[ status != 0 || i > n,
 					out[[base + 1]] = 0; out[[base + 2]] = 0; out[[base + 4]] = i; done = 1,
 					c = lexCodes[[i]]; cl = If[c > 65535, 5, lexClasses[[c + 1]]]; op = 0; kind = 0; j = i + 1; start = i;
@@ -406,9 +408,30 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 						c == 123, kind = 14,
 						c == 125, kind = 15,
 						c == 44, kind = 18,
-						(* linear syntax: \( to its \), or \!\( to it *)
-						c == 92 && (lexCodes[[i + 1]] == 40 || (lexCodes[[i + 1]] == 33 && lexCodes[[i + 2]] == 92 && lexCodes[[i + 3]] == 40)),
+						(* linear syntax: \( to its \) *)
+						c == 92 && lexCodes[[i + 1]] == 40,
 							r = lexBoxes[lexCodes, i, n]; j = Quotient[r, 2]; If[Mod[r, 2] == 1, status = 3]; kind = 20,
+						(* a \!: with the \( to its \) after it, blanks and comments between, linear syntax; with
+							nothing after it, linear syntax not closed; else no token, reading stopping past the
+							token after it, past a \! after it itself, as Wolfram 15 reads it *)
+						c == 92 && lexCodes[[i + 1]] == 33,
+							pk = i + 2; scanning = 1; bnl = nl;
+							While[ scanning == 1 && pk <= n,
+								c2 = lexCodes[[pk]]; cl = If[c2 > 65535, 5, lexClasses[[c2 + 1]]];
+								Which[
+									cl == 3, pk++,
+									cl == 4, bnl = 1; pk++,
+									c2 == 40 && lexCodes[[pk + 1]] == 42, pk = Quotient[lexComment[lexCodes, pk, n], 2],
+									True, scanning = 0
+								]
+							];
+							Which[
+								bang == 1, j = i + 2; status = 1,
+								pk > n, j = n + 1; status = 3; kind = 20,
+								lexCodes[[pk]] == 92 && lexCodes[[pk + 1]] == 40,
+									r = lexBoxes[lexCodes, pk, n]; j = Quotient[r, 2]; If[Mod[r, 2] == 1, status = 3]; kind = 20,
+								True, j = pk; bang = 2
+							],
 						(* a long name, an operator's *)
 						c == 92,
 							If[ lnVal > 0 && Mod[lnVal, 8192] - 1 > 0,
@@ -477,6 +500,8 @@ $fastLexDeclaration = FunctionDeclaration[fastLex,
 					If[kind == 10 || kind == 12 || kind == 14 || kind == 16, nest++];
 					If[(kind == 11 || kind == 13 || kind == 15 || kind == 17) && nest > 0, nest--];
 					out[[base + 1]] = kind; out[[base + 2]] = If[kind == 9, op, 0]; out[[base + 4]] = j;
+					(* the token after a \! that reads none is the last; the \! takes none *)
+					Which[bang == 2, bang = 1; k--, bang == 1 && status == 0, status = 1];
 					If[status != 0, done = 1];
 					i = j
 				]
@@ -739,14 +764,19 @@ $lexBlankDeclaration = FunctionDeclaration[lexBlank,
 	]
 ]
 
-(* Linear syntax at at: \( to its \), or \!\( to it, nested ones in it: twice just past its end,
-	plus 1 where the source ends before it does. *)
+(* Linear syntax at at: \( to its \), or \!\( to it, nested ones and strings in it, whose \( and
+	\) are characters of theirs: twice just past its end, plus 1 where the source ends before it
+	does, or twice the place of a string in it not closed, plus 1 [WL 15.0.0]. *)
 $lexBoxesDeclaration = FunctionDeclaration[lexBoxes,
 	Typed[{"PackedArray"::["MachineInteger", 1], "MachineInteger", "MachineInteger"} -> "MachineInteger"] @
 	Function[{bxCodes, bxAt, bxN},
-		Native`UncheckedBlock[Module[{j = If[bxCodes[[bxAt + 1]] == 40, bxAt + 2, bxAt + 4], depth = 1, unclosed = 0},
+		Native`UncheckedBlock[Module[{j = If[bxCodes[[bxAt + 1]] == 40, bxAt + 2, bxAt + 4], depth = 1, unclosed = 0, q = 0},
 			While[ depth > 0,
 				Which[
+					j <= bxN && bxCodes[[j]] == 34,
+						q = j + 1;
+						While[q <= bxN && bxCodes[[q]] != 34, q += If[bxCodes[[q]] == 92, 2, 1]];
+						If[q > bxN, unclosed = 1; depth = 0, j = q + 1],
 					j >= bxN,
 						unclosed = 1; depth = 0; j = bxN + 1,
 					bxCodes[[j]] == 92 && bxCodes[[j + 1]] == 40,
@@ -3326,6 +3356,8 @@ lexerStop::usage = "lexerStop[place, lexed, program, k] gives where reading stop
 lexerStop[place : {codes_List, _, length_Integer}, lexed_List, program_List, k_Integer] := Which[
 	parseStatus[program] === 1 && stopToken[program] < k,
 		parserStop[lexed, stopToken[program], statementToken[program], place],
+	lexerStatus[lexed] === 3 && tokenKind[lexed, k] === $tkBoxes && tokenEnd[lexed, k] <= Length[codes],
+		placeOrEnd[place, tokenEnd[lexed, k], 0],
 	lexerStatus[lexed] === 3 && tokenKind[lexed, k] === $tkBoxes,
 		length + 2,
 	lexerStatus[lexed] === 3 && tokenKind[lexed, k] === $tkFreeform,
@@ -3338,7 +3370,8 @@ lexerStop[place : {codes_List, _, length_Integer}, lexed_List, program_List, k_I
 		placeOrEnd[place, unclosedComment[codes, If[k > 1, tokenEnd[lexed, k - 1], 1]], 0],
 	lexerStatus[lexed] === 1 && namelessFileQ[lexed, k],
 		placeOrEnd[place, tokenStart[lexed, k - 1], 1],
-	newlineBefore[lexed, k] === 1 && parseStatus[program] === 0 && tokenStart[lexed, k] <= Length[codes] && nameStartCodeQ[codes[[tokenStart[lexed, k]]]],
+	newlineBefore[lexed, k] === 1 && parseStatus[program] === 0 && tokenStart[lexed, k] <= Length[codes] && nameStartCodeQ[codes[[tokenStart[lexed, k]]]] &&
+		tokenEnd[lexed, k] === tokenStart[lexed, k],
 		sourcePlace[place, lastNewline[codes, tokenStart[lexed, k]]],
 	True,
 		tokenStop[place, lexed, If[longNameAfterNameQ[codes, lexed, k], k - 1, k]]

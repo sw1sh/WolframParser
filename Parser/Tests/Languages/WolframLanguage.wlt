@@ -807,7 +807,7 @@ $wlStatementFailures = {
     {"a )\nb", {{"Failure", 4, False, 1}}},
     {"a; b )\nc", {{"Failure", 7, False, 1}}},
     {"a\n\"abc", {HoldComplete[a], {"Failure", 7, True, 3}}},
-    {"a\nb \\!", {HoldComplete[a], {"Failure", 5, False, 3}}},
+    {"a\nb \\!", {HoldComplete[a], {"Failure", 7, True, 3}}},
     {"a )\nb \\!", {{"Failure", 4, False, 1}}},
     {"a = \\\n(b", {{"Failure", 9, True, 1}}},
     {"?a*=b )", {{"Failure", 8, False, 1}}},
@@ -1049,6 +1049,19 @@ VerificationTest[
     {wlStop[WolframLanguageHeld["\\!\\(x"]], WolframLanguageHeldNext["a = 1\n\\!\\(x\\^2\\)", 7]},
     {{6, True}, {HoldComplete[LinearBoxes[SuperscriptBox["x", "2"]]], 17, <|"Warnings" -> {}|>}},
     TestID -> "wl linear: a group not closed is incomplete; a statement of one reads one at a time"]
+VerificationTest[
+    Map[Function[s, {Replace[WolframLanguageHeld[s], f_Failure :> wlStop[f]], WolframLanguageSyntaxLength[s]}],
+        {"\\! \\(x\\^2\\) + 1", "\\!(* c *)\n\\(x\\)", "\\!", "x \\!(* c *)", "\\!x", "x \\! y", "f[\\!]", "\\!\\!\\(x\\)", "\\!\\[Alpha]+1", "\\!  \\%", "\\! \"abc"}],
+    {{{HoldComplete[LinearBoxes[SuperscriptBox["x", "2"]] + 1]}, 15}, {{HoldComplete[LinearBoxes["x"]]}, 15}, {{3, True}, 4}, {{12, True}, 13},
+     {{4, False}, 2}, {{7, False}, 5}, {{6, False}, 4}, {{5, False}, 2}, {{11, False}, 2}, {{5, False}, 4}, {{8, True}, 4}},
+    TestID -> "wl linear: a \\! before blanks, comments and a group reads it; before nothing it is not closed; before any other token reading stops past it"]
+
+VerificationTest[
+    Map[Function[s, {Replace[WolframLanguageHeld[s], f_Failure :> wlStop[f]], WolframLanguageSyntaxLength[s]}],
+        {"\\!\\(\"\\(x\\)\"\\)", "\\(\"\\)\"\\)", "\\!\\(a \"\\)\" b\\)", "\\!\\(\"a\\tb\"\\)", "\\!\\(\"abc\\)", "x \\(\"abc", "\\!\\(\"\\\"\\)", "\\!\\(x (* \\( *)\\)"}],
+    {{{HoldComplete[LinearBoxes["\"\\(x\\)\""]]}, 13}, {{HoldComplete["\"\\)\""]}, 8}, {{HoldComplete[LinearBoxes[RowBox[{"a", "\"\\)\"", "b"}]]]}, 14},
+     {{HoldComplete[LinearBoxes["\"a\\tb\""]]}, 12}, {{11, True}, 5}, {{9, True}, 5}, {{10, True}, 5}, {{17, True}, 18}},
+    TestID -> "wl linear: a string in a group is read whole, its \\( and \\) its own; one not closed is incomplete, reading stopping at its quote; a comment is not"]
 VerificationTest[
     Map[Function[s, Replace[WolframLanguageHeld[s], {HoldComplete[LinearBoxes[f_Failure]]} :> {f["Position"], f["End"], f["Escape"]}]],
         {"\\(x\\%y\\)", "\\!\\(x\\^a\\%b\\%c\\)", "\\!\\(\\%\\(x\\%y\\)\\)", "\\!\\(\\*\\)", "\\!\\(\\*x y\\)", "\\!\\(\\*x\\^2\\)", "\\!\\(\\*1\\)"}],
