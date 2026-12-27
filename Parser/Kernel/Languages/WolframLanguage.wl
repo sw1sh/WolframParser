@@ -1222,10 +1222,18 @@ $linearOpenKinds = {10, 12, 14, 16}
 $linearCloseKinds = {11, 13, 15, 17}
 $linearAtomKinds = {1, 2, 3, 4, 5, 6, 7, 8, 19}
 
-(* a token that may be a prefix operator *)
-linearPrefixQ::usage = "linearPrefixQ[token] is True for a token that may be a prefix operator."
-linearPrefixQ[{"Tok", t_String, 9, _String}] := MemberQ[{"-", "+", "!", "++", "--"}, t]
-linearPrefixQ[_] := False
+(* the level a prefix operator token binds its operand at, None for any other token: an integral's,
+	and \[PartialD]'s, which the concrete grammar does not read, \[Del]'s [WL 15.0.0] *)
+linearPrefixLevel::usage = "linearPrefixLevel[token] gives the level a prefix operator token binds its operand at, or None."
+linearPrefixLevel[{"Tok", t_String, 9, _String}] := With[{op = tokenOperator[lexedCodes[paddedCodes[ToCharacterCode[t]]], 1]},
+	Which[
+		KeyExistsQ[$fastPrefixTable, op], $fastPrefixTable[op][[1]],
+		KeyExistsQ[$fastIntegralTable, op], $integralPrecedence,
+		op === fastLongOp["PartialD"], $fastPrefixTable[fastLongOp["Del"]][[1]],
+		True, None
+	]
+]
+linearPrefixLevel[_] := None
 
 linearOpenerQ::usage = "linearOpenerQ[token] is True for a token that opens a bracket."
 linearOpenerQ[{"Tok", _String, kind_Integer, _String}] := MemberQ[$linearOpenKinds, kind]
@@ -1242,15 +1250,11 @@ linearClose[ts_List, i_Integer] := Replace[
 	{k_Integer} :> i + k - 1
 ]
 
-(* the last token of the operand a box operator takes from token i on, prefixes before it where
-	they may be: an atom, a bracketed group or a box, then the brackets of its call; i - 1 where
-	none begins there *)
-linearPrimaryEnd::usage = "linearPrimaryEnd[ts, i, prefixes] gives the last token of the operand that begins at token i of ts, prefix \
-operators before it where prefixes is True, or i - 1 where none does."
-linearPrimaryEnd[ts_List, start_Integer, prefixes_ : False] := With[
-	{first = If[TrueQ[prefixes], start + LengthWhile[Drop[ts, start - 1], linearPrefixQ], start]},
-	Replace[linearOperandEnd[ts, first], {None :> start - 1, end_Integer :> linearCallsEnd[ts, end]}]
-]
+(* the last token of the operand from token i on: an atom, a bracketed group or a box, then the
+	brackets of its calls; i - 1 where none begins there *)
+linearPrimaryEnd::usage = "linearPrimaryEnd[ts, i] gives the last token of the operand that begins at token i of ts, or i - 1 where \
+none does."
+linearPrimaryEnd[ts_List, i_Integer] := Replace[linearOperandEnd[ts, i], {None :> i - 1, end_Integer :> linearCallsEnd[ts, end]}]
 
 linearOperandEnd::usage = "linearOperandEnd[ts, i] gives the last token of the atom, the bracketed group or the box at token i of ts, or \
 None."
@@ -1290,103 +1294,115 @@ bracketInside::usage = "bracketInside[ts, i, j] gives the tokens of the bracket 
 bracketInside[ts_List, i_Integer, j_Integer] /; j > i && linearCloserQ[ts[[j]]] := Append[linearFoldBrackets[Take[ts, {i + 1, j - 1}]], ts[[j]]]
 bracketInside[ts_List, i_Integer, j_Integer] := linearFoldBrackets[Take[ts, {i + 1, j}]]
 
-(* The box operators of a row folded into the boxes they build, by precedence: \& and \+ the
-	tightest, then \_, \^, the prefix \@ and, the loosest, \/. The scripts and \@ read to the
-	right, \/ to the left; \% gives the third box of the script or root before it, and one after
-	none stops reading there [WL 15.0.0]. Each reader takes the tokens and a place and gives {the
-	boxes it reads, the place after them}. *)
+(* The box operators of a row folded into the boxes they build, read by precedence with the
+	operators of its text: \/ binds as / does, \^ as ^, the root \@ as the prefix \[Sqrt], \_
+	tighter than any operator but ::, and \& and \+ tighter still. A \% after the operand of \^,
+	\_, \& or \+, or of a root, gives it its third box, read at its own level, and one after none
+	stops reading there. An operator right before a box operator that takes the boxes before it is
+	its operand, but for one that ends an operand after one, and \@ there is the character \:f7c2
+	[WL 15.0.0]. *)
 linearFold::usage = "linearFold[ts] gives the tokens and boxes of the row ts, its box operators folded into the boxes they build."
-linearFold[ts_List] := Reverse @ linkedItems @ Last @ NestWhile[foldStep, {ts, 1, {}}, scanOnQ]
+linearFold[ts_List] := Catenate @ Reverse @ linkedItems @ Last @ NestWhile[foldStep, {ts, 1, {}}, scanOnQ]
 
-foldStep::usage = "foldStep[{ts, i, items}] gives the place after the token, or the boxes of the operators, at token i of ts, and the \
-items read, a linked list, with them."
-foldStep[{ts_List, i_Integer, items_List}] /; MatchQ[ts[[i]], {"Op", "%", _Integer}] := (
-	Sow[{ts[[i, 3]], ts[[i, 3]] + 2, False}, linearStop];
-	{ts, i + 1, items}
-)
-foldStep[{ts_List, i_Integer, items_List}] /; boxOperatorAtQ[ts, i] := With[{read = linearFraction[ts, i]},
-	{ts, Max[Last[read], i + 1], {{"Box", First[read]}, items}}
-]
-foldStep[{ts_List, i_Integer, items_List}] := {ts, i + 1, {ts[[i]], items}}
-
-boxOperatorAtQ::usage = "boxOperatorAtQ[ts, i] is True where a box operator's boxes begin at token i of ts."
-boxOperatorAtQ[ts_List, i_Integer] := Or[
-	MatchQ[ts[[i]], {"Op", __}],
-	i < Length[ts] && MatchQ[ts[[i]], {"Tok", _String, 9, _String}] && MatchQ[ts[[i + 1]], {"Op", __}],
-	!linearPrefixQ[ts[[i]]] && With[{end = linearPrimaryEnd[ts, i]}, end >= i && end < Length[ts] && MatchQ[ts[[end + 1]], {"Op", __}]]
+foldStep::usage = "foldStep[{ts, i, items}] gives the place after the expression, or the token, at token i of ts, and the items read, \
+a linked list, with its own."
+foldStep[{ts_List, i_Integer, items_List}] := With[{read = linearExpression[ts, i, 0]},
+	Which[
+		Last[read] > i, {ts, Last[read], {First[read], items}},
+		linearOpQ[ts, i, "%"], Sow[{ts[[i, 3]], ts[[i, 3]] + 2, False}, linearStop]; {ts, i + 1, items},
+		True, {ts, i + 1, {{ts[[i]]}, items}}
+	]
 ]
 
 linearOpQ::usage = "linearOpQ[ts, i, o] is True where token i of ts is the box operator o."
 linearOpQ[ts_List, i_Integer, o_String] := i <= Length[ts] && MatchQ[ts[[i]], {"Op", o, _}]
 
-linearOperand::usage = "linearOperand[ts, i] gives the operand of a box operator at token i of ts: its boxes, an operator's text, or \
-\"\" for none."
-linearOperand[ts_List, i_Integer] := With[{end = linearPrimaryEnd[ts, i, True]},
+linearLeafQ::usage = "linearLeafQ[ts, i] is True where token i of ts is an operator, or \\@, right before a box operator that takes the \
+boxes before it."
+linearLeafQ[ts_List, i_Integer] :=
+	i < Length[ts] && MatchQ[ts[[i]], {"Tok", _String, 9, _String} | {"Op", "@", _}] && MatchQ[ts[[i + 1]], {"Op", Except["@"], _}]
+
+linearOperandBoxes::usage = "linearOperandBoxes[items] gives the boxes of the operand items of a box operator: an operator's text, else \
+their row."
+linearOperandBoxes[{{"Tok", t_String, 9, _String}}] := linearLeaf[t]
+linearOperandBoxes[items_List] := linearPlain[items]
+
+linearExpression::usage = "linearExpression[ts, i, min] gives {the tokens and boxes of the expression from token i of ts on, of the \
+operators that bind tighter than the level min, the place after it}."
+linearExpression[ts_List, i_Integer, min_] := FixedPoint[linearLed[ts, #, min] &, linearNud[ts, i]]
+
+(* the operand at token i: an operator before a box operator, a root, a prefix operator and its
+	operand, \[PartialD]'s a box, or an atom, a bracketed group or a box and the brackets of its
+	calls, or none *)
+linearNud::usage = "linearNud[ts, i] gives {the tokens and boxes of the operand that begins at token i of ts, the place after it}."
+linearNud[ts_List, i_Integer] := With[{prefix = If[i <= Length[ts], linearPrefixLevel[ts[[i]]], None], root = $fastPrefixTable[fastLongOp["Sqrt"]][[1]]},
 	Which[
-		end >= i,
-			{linearPlain[Take[ts, {i, end}]], end + 1},
-		i <= Length[ts] && MatchQ[ts[[i]], {"Tok", _String, 9, _String}],
-			{linearLeaf[ts[[i, 2]]], i + 1},
+		linearLeafQ[ts, i],
+			{{If[MatchQ[ts[[i]], {"Op", __}], {"Box", "\:f7c2"}, ts[[i]]]}, i + 1},
+		linearOpQ[ts, i, "@"],
+			With[{x = linearExpression[ts, i + 1, root]},
+				If[ linearOpQ[ts, Last[x], "%"],
+					With[{n = linearExpression[ts, Last[x] + 1, root]}, {{{"Box", RadicalBox[linearPlain[First[x]], linearPlain[First[n]]]}}, Last[n]}],
+					{{{"Box", SqrtBox[linearPlain[First[x]]]}}, Last[x]}
+				]
+			],
+		prefix =!= None,
+			With[{x = linearExpression[ts, i + 1, prefix]}, {
+				If[ First[x] =!= {} && MemberQ[{"\\[PartialD]", "\:2202"}, ts[[i, 2]]],
+					{{"Box", RowBox[{linearLeaf[ts[[i, 2]]], linearPlain[First[x]]}]}},
+					Prepend[First[x], ts[[i]]]
+				],
+				Last[x]
+			}],
 		True,
-			{"", i}
+			With[{end = linearPrimaryEnd[ts, i]}, {Take[ts, {i, end}], end + 1}]
 	]
 ]
 
-linearScript::usage = "linearScript[ts, i] gives an operand with the over- and underscripts after it."
-linearScript[ts_List, i_Integer] := scriptAfter[ts, linearOperand[ts, i]]
-
-scriptAfter::usage = "scriptAfter[ts, {b, i}] gives the boxes b with the \\& or \\+ script at token i of ts, and its \\% limit."
-scriptAfter[ts_List, {b_, i_Integer}] /; linearOpQ[ts, i, "&"] || linearOpQ[ts, i, "+"] := scriptLimits[ts, b, ts[[i, 2]], linearScript[ts, i + 1]]
-scriptAfter[_List, read_List] := read
-
-scriptLimits::usage = "scriptLimits[ts, b, k, {x, i}] gives the boxes b with the script x of the operator k, \\& over and \\+ under, and \
-the \\% one at token i of ts on the other side."
-scriptLimits[ts_List, b_, k_String, {x_, i_Integer}] /; linearOpQ[ts, i, "%"] := With[{y = linearScript[ts, i + 1]},
-	{If[k === "&", UnderoverscriptBox[b, First[y], x], UnderoverscriptBox[b, x, First[y]]], Last[y]}
+(* the expression before token j with the operator at j and its operand, where that binds tighter
+	than the level min: a box operator, an operator of the text, a call, or a product *)
+linearLed::usage = "linearLed[ts, {items, j}, min] gives {the tokens and boxes of the items before token j of ts, the operator at j \
+and its operand, the place after them} where the operator binds tighter than the level min, else the same."
+linearLed[ts_List, read : {l_List, j_Integer}, min_] := With[{sub = $codeParserPrecedence["ColonColon"] - 2},
+	With[{spec = Which[
+			j > Length[ts] || MatchQ[ts[[j]], {"Op", "%", _} | {"Tok", _String, 11 | 13 | 15 | 17 | 18, _String}], None,
+			MatchQ[ts[[j]], {"Op", "/", _}], {$codeParserPrecedence["Slash"], "Fraction"},
+			MatchQ[ts[[j]], {"Op", "^", _}], {$codeParserPrecedence["Caret"], "Script", SuperscriptBox, SubsuperscriptBox[#1, #3, #2] &},
+			MatchQ[ts[[j]], {"Op", "_", _}], {sub, "Script", SubscriptBox, SubsuperscriptBox},
+			MatchQ[ts[[j]], {"Op", "&", _}], {sub + 1, "Script", OverscriptBox, UnderoverscriptBox[#1, #3, #2] &},
+			MatchQ[ts[[j]], {"Op", "+", _}], {sub + 1, "Script", UnderscriptBox, UnderoverscriptBox},
+			MatchQ[ts[[j]], {"Tok", _String, 19, _String}], $fastConstructs["Derivative"],
+			MatchQ[ts[[j]], {"Tok", _String, 12, _String}], $fastConstructs["Call"],
+			True, Replace[
+				If[MatchQ[ts[[j]], {"Tok", _String, 9, _String}], Lookup[$fastLedTable, tokenOperator[lexedCodes[paddedCodes[ToCharacterCode[ts[[j, 2]]]]], 1], None], None],
+				led_ /; led === None || linearLeafQ[ts, j] && led[[2]] =!= "Postfix" :> {$fastConstructs["Implicit"][[1]], "Implicit"}
+			]
+		]},
+		Which[
+			spec === None || spec[[1]] <= min,
+				read,
+			spec[[2]] === "Fraction",
+				With[{r = linearExpression[ts, j + 1, spec[[1]]]}, {{{"Box", FractionBox[linearOperandBoxes[l], linearOperandBoxes[First[r]]]}}, Last[r]}],
+			spec[[2]] === "Script",
+				With[{r = linearExpression[ts, j + 1, spec[[1]] - 1/2]},
+					If[ linearOpQ[ts, Last[r], "%"],
+						With[{s = linearExpression[ts, Last[r] + 1, spec[[1]]]},
+							{{{"Box", spec[[4]][linearOperandBoxes[l], linearOperandBoxes[First[r]], linearOperandBoxes[First[s]]]}}, Last[s]}
+						],
+						{{{"Box", spec[[3]][linearOperandBoxes[l], linearOperandBoxes[First[r]]]}}, Last[r]}
+					]
+				],
+			MemberQ[{"Postfix", "Derivative"}, spec[[2]]],
+				{Append[l, ts[[j]]], j + 1},
+			spec[[2]] === "Call",
+				{Join[l, Take[ts, {j, linearClose[ts, j]}]], linearClose[ts, j] + 1},
+			spec[[2]] === "Implicit",
+				With[{r = linearExpression[ts, j, spec[[1]]]}, If[Last[r] > j, {Join[l, First[r]], Last[r]}, read]],
+			True,
+				With[{r = linearExpression[ts, j + 1, If[spec[[2]] === "InfixR", spec[[1]] - 1/2, spec[[1]]]]}, {Join[l, {ts[[j]]}, First[r]], Last[r]}]
+		]
+	]
 ]
-scriptLimits[_List, b_, k_String, {x_, i_Integer}] := {If[k === "&", OverscriptBox[b, x], UnderscriptBox[b, x]], i}
-
-linearSub::usage = "linearSub[ts, i] gives a script with the subscripts after it."
-linearSub[ts_List, i_Integer] := subAfter[ts, linearScript[ts, i]]
-
-subAfter::usage = "subAfter[ts, {b, i}] gives the boxes b with the \\_ subscript at token i of ts, and its \\% superscript."
-subAfter[ts_List, {b_, i_Integer}] /; linearOpQ[ts, i, "_"] := subLimits[ts, b, linearSub[ts, i + 1]]
-subAfter[_List, read_List] := read
-
-subLimits::usage = "subLimits[ts, b, {x, i}] gives the boxes b with the subscript x and the \\% superscript at token i of ts."
-subLimits[ts_List, b_, {x_, i_Integer}] /; linearOpQ[ts, i, "%"] := With[{y = linearSub[ts, i + 1]}, {SubsuperscriptBox[b, x, First[y]], Last[y]}]
-subLimits[_List, b_, {x_, i_Integer}] := {SubscriptBox[b, x], i}
-
-linearSup::usage = "linearSup[ts, i] gives a subscript with the superscript after it."
-linearSup[ts_List, i_Integer] := supAfter[ts, linearSub[ts, i]]
-
-supAfter::usage = "supAfter[ts, {b, i}] gives the boxes b with the \\^ superscript at token i of ts, and its \\% subscript."
-supAfter[ts_List, {b_, i_Integer}] /; linearOpQ[ts, i, "^"] := supLimits[ts, b, linearRoot[ts, i + 1]]
-supAfter[_List, read_List] := read
-
-supLimits::usage = "supLimits[ts, b, {x, i}] gives the boxes b with the superscript x and the \\% subscript at token i of ts, a \\^ \
-superscript after them of the whole."
-supLimits[ts_List, b_, {x_, i_Integer}] /; linearOpQ[ts, i, "%"] := With[{y = linearSub[ts, i + 1]},
-	supAfter[ts, {SubsuperscriptBox[b, First[y], x], Last[y]}]
-]
-supLimits[_List, b_, {x_, i_Integer}] := {SuperscriptBox[b, x], i}
-
-linearRoot::usage = "linearRoot[ts, i] gives the root of a \\@ at token i of ts, else a superscript."
-linearRoot[ts_List, i_Integer] /; linearOpQ[ts, i, "@"] := rootAfter[ts, linearRoot[ts, i + 1]]
-linearRoot[ts_List, i_Integer] := linearSup[ts, i]
-
-rootAfter::usage = "rootAfter[ts, {x, i}] gives the square root of x, or its root of the \\% index at token i of ts."
-rootAfter[ts_List, {x_, i_Integer}] /; linearOpQ[ts, i, "%"] := With[{index = linearRoot[ts, i + 1]}, {RadicalBox[x, First[index]], Last[index]}]
-rootAfter[_List, {x_, i_Integer}] := {SqrtBox[x], i}
-
-linearFraction::usage = "linearFraction[ts, i] gives the roots from token i of ts, each \\/ between them a fraction, read to the left."
-linearFraction[ts_List, i_Integer] := Rest @ NestWhile[fractionStep, Prepend[linearRoot[ts, i], ts], fractionGoesOnQ]
-
-fractionGoesOnQ::usage = "fractionGoesOnQ[{ts, b, i}] is True where a \\/ is token i of ts."
-fractionGoesOnQ[{ts_List, _, i_Integer}] := linearOpQ[ts, i, "/"]
-
-fractionStep::usage = "fractionStep[{ts, b, i}] gives the fraction of b over the root after the \\/ at token i of ts."
-fractionStep[{ts_List, b_, i_Integer}] := With[{denominator = linearRoot[ts, i + 1]}, {ts, FractionBox[b, First[denominator]], Last[denominator]}]
 
 (* the boxes of a row with no box operator left: its concrete syntax tree, the box of each name
 	that stands for one in its place *)
@@ -1421,6 +1437,7 @@ linearCST[CodeParser`LeafNode[kind_, t_String, _], boxes_] := Which[
 	(MatchQ[kind, Whitespace | Token`Newline | Token`Comment] && StringMatchQ[t, (" " | "\t" | "\n" | "\r") ...]) ||
 		StringStartsQ[ToString[kind], "Token`Fake`"] || t === "", Nothing,
 	KeyExistsQ[boxes, t], boxes[t],
+	kind === Token`LongName`Minus, "-",
 	True, linearLeaf[t]
 ]
 linearCST[CodeParser`CompoundNode[_, children_List, _], boxes_] := With[{parts = linearCST[#, boxes] & /@ children},
