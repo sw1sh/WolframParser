@@ -1630,8 +1630,11 @@ $longNames := $longNames = Association[Thread[DeleteCases[Get[FileNameJoin[{$lan
 	read. *)
 $longNameTable := $longNameTable = Get[FileNameJoin[{$languagesDirectory, "LongNameOperators.wl"}]]
 
-(* a long name's spellings: \[Name], and its character *)
-longNameSpellings[name_String] := DeleteMissing[{"\\[" <> name <> "]", Lookup[$longNameTable["Characters"], name, Missing[]]}]
+(* a long name's spellings: \[Name], and its character. DeleteCases here and
+	below, not DeleteMissing, whose first use loads the paclet GeneralUtilities:
+	a kernel that reads its files with this parser cannot read them while it is
+	reading a text. *)
+longNameSpellings[name_String] := DeleteCases[{"\\[" <> name <> "]", Lookup[$longNameTable["Characters"], name, Missing[]]}, _Missing]
 
 $nonLetterNames := $nonLetterNames = AssociationThread[Union[StringTake[$operatorLongNames, {3, -2}],
 	Catenate[Lookup[$longNameTable, {"Infix", "Prefix", "Postfix"}]][[All, 1]], Flatten[$longNameTable["Groups"][[All, {1, 2}]]],
@@ -1639,7 +1642,7 @@ $nonLetterNames := $nonLetterNames = AssociationThread[Union[StringTake[$operato
 ] -> True
 ]
 $nonLetterCharacters := $nonLetterCharacters = AssociationThread[Union[$operatorCharacters,
-	DeleteMissing[Lookup[$longNameTable["Characters"], Keys[$nonLetterNames], Missing[]]]
+	DeleteCases[Lookup[$longNameTable["Characters"], Keys[$nonLetterNames], Missing[]], _Missing]
 ] -> True
 ]
 
@@ -1695,7 +1698,7 @@ nameStartQ[c_String] := c === "$" || c === "`" || c === "\\" || StringMatchQ[c, 
 $prefixOnlyNames := $prefixOnlyNames = Union[
 	Complement[$longNameTable["Prefix"][[All, 1]], $longNameTable["Infix"][[All, 1]]], $longNameTable["Groups"][[All, 1]], $longNameTable["Integrals"][[All, 1]]
 ]
-$prefixOnlyCharacters := $prefixOnlyCharacters = AssociationThread[DeleteMissing[Lookup[$longNameTable["Characters"], $prefixOnlyNames, Missing[]]] -> True]
+$prefixOnlyCharacters := $prefixOnlyCharacters = AssociationThread[DeleteCases[Lookup[$longNameTable["Characters"], $prefixOnlyNames, Missing[]], _Missing] -> True]
 prefixOnlyStartQ[c_String] := c === "\\" || KeyExistsQ[$prefixOnlyCharacters, c]
 (* a character that can begin a long name: a \ or one past ASCII *)
 longNameStartQ[c_String] := c === "\\" || First[ToCharacterCode[c]] > 127
