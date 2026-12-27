@@ -2679,7 +2679,10 @@ readingStop::usage = "readingStop[lexed, program, n] gives None where the progra
 read to, \"Stop\" -> the token they stop at, 0 for none|>."
 readingStop[lexed_List, program_List, _Integer] /; lexerStatus[lexed] === 0 && parseStatus[program] =!= 1 := None
 readingStop[lexed_List, program_List, _Integer] /; lexerStatus[lexed] === 0 ||
-		parseStatus[program] === 1 && stopToken[program] < tokenCount[lexed] && ! fileStopQ[lexed, stopToken[program]] := <|
+		parseStatus[program] === 1 && stopToken[program] < tokenCount[lexed] && ! (lexerStatus[lexed] === 1 && stopToken[program] === tokenCount[lexed] - 1 &&
+			(tokenKind[lexed, tokenCount[lexed]] === $tkFile && tokenEnd[lexed, tokenCount[lexed]] > tokenStart[lexed, tokenCount[lexed]] ||
+				tokenKind[lexed, tokenCount[lexed]] === $tkEnd) &&
+			operatorBeforeQ[lexed, tokenCount[lexed], $fastGet | $fastPut | $fastPutAppend]) := <|
 	"Failure" -> stoppedFailure[lexed, stopToken[program]],
 	"Statement" -> statementToken[program],
 	"To" -> stopToken[program],
@@ -2699,12 +2702,6 @@ lexerFailure::usage = "lexerFailure[lexed, n] gives the failure of a source of n
 lexerFailure[lexed_List, n_Integer] /; lexerStatus[lexed] === 3 := fastFailure[n + 1, True]
 lexerFailure[lexed_List, _Integer] /; namelessFileQ[lexed, tokenCount[lexed]] := fastFailure[tokenStart[lexed, tokenCount[lexed] - 1], False]
 lexerFailure[lexed_List, _Integer] := fastFailure[tokenEnd[lexed, tokenCount[lexed]], False]
-
-fileStopQ::usage = "fileStopQ[lexed, t] is True where token t of lexed is a <<, >> or >>> and the lexer stops right after it, at a file it \
-read some of or at the end, as it does after a \\! that reads none."
-fileStopQ[lexed_List, t_Integer] := lexerStatus[lexed] === 1 && t === tokenCount[lexed] - 1 &&
-	(tokenKind[lexed, t + 1] === $tkFile && tokenEnd[lexed, t + 1] > tokenStart[lexed, t + 1] || tokenKind[lexed, t + 1] === $tkEnd) &&
-	operatorBeforeQ[lexed, t + 1, $fastGet | $fastPut | $fastPutAppend]
 
 namelessFileQ::usage = "namelessFileQ[lexed, t] is True where token t of lexed is a file the lexer read none of after <<, >> or >>>, \
 or the end right after one of them."
@@ -3381,7 +3378,8 @@ lexerStop[place : {codes_List, _, length_Integer}, lexed_List, program_List, k_I
 		placeOrEnd[place, unclosedComment[codes, If[k > 1, tokenEnd[lexed, k - 1], 1]], 0],
 	lexerStatus[lexed] === 1 && namelessFileQ[lexed, k],
 		placeOrEnd[place, tokenStart[lexed, k - 1], 1],
-	k > 1 && fileStopQ[lexed, k - 1],
+	(* a file the lexer read some of after a <<, >> or >>> that a \! ends at *)
+	lexerStatus[lexed] === 1 && k > 1 && MemberQ[{$tkFile, $tkEnd}, tokenKind[lexed, k]] && operatorBeforeQ[lexed, k, $fastGet | $fastPut | $fastPutAppend],
 		tokenStop[place, lexed, k - 1],
 	newlineBefore[lexed, k] === 1 && parseStatus[program] === 0 && tokenStart[lexed, k] <= Length[codes] && nameStartCodeQ[codes[[tokenStart[lexed, k]]]] &&
 		tokenEnd[lexed, k] === tokenStart[lexed, k],
