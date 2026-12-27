@@ -6,7 +6,7 @@ Context: Wolfram`Parser`
 Paclet: Wolfram/Parser
 URI: Wolfram/Parser/guide/WolframParser
 Description: A general, fast, composable parser library for the Wolfram Language - Parse* combinators around a single ParserCombinator wrapper, GrammarRules-compatible declarative grammars, FunctionCompile-backed local execution.
-Keywords: [parser, parsing, grammar, combinator, ParserCombinator, GrammarRules, FunctionCompile, LaTeX, KaTeX, TPTP, DSL]
+Keywords: [parser, parsing, grammar, combinator, ParserCombinator, GrammarRules, FunctionCompile, LaTeX, KaTeX, HTML, TPTP, DSL]
 RelatedGuides: [StringManipulation]
 RelatedTutorials: [ParserLandscape, DesignAndCompilationStrategy, ParsingGrammarRules, LaTeXMathParserImplementation, ParsingBNFGrammars, ParsingTPTP, ParserZoo, ParsingABC, MermaidDiagrams, ParsingWolframLanguage]
 Links: ["[Parser combinator (Wikipedia)](https://en.wikipedia.org/wiki/Parser_combinator)", "[Parsing expression grammar (Wikipedia)](https://en.wikipedia.org/wiki/Parsing_expression_grammar)"]
@@ -87,6 +87,11 @@ Links: ["[Parser combinator (Wikipedia)](https://en.wikipedia.org/wiki/Parser_co
 - [XMLRead]() read an XML document to symbolic XML
 - [XMLGrammar]() the XML parser, built from its grammar
 - [XMLEBNF]() the grammar of XML that [EBNFParse]() reads
+
+### HTML
+
+- [HTMLRead]() read an HTML document or fragment to symbolic XML
+- [HTMLMetaCharset]() the character set that an HTML document's `meta` element names
 
 ### BNF & TPTP grammars
 

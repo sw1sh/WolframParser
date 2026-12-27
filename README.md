@@ -33,7 +33,7 @@ Target use cases:
 
 ## Status
 
-**v1.7.54** — a working library. The `` Wolfram`Parser` `` kernel is seven files under
+**v1.11.0** — a working library. The `` Wolfram`Parser` `` kernel is under
 `Parser/Kernel/`: a Parsec-style combinator core plus the `GrammarRules` lowering
 ([`Parser.wl`](Parser/Kernel/Parser.wl)), a LaTeX math-mode parser at 126 / 126 on
 KaTeX's screenshotter corpus ([`LaTeX.wl`](Parser/Kernel/LaTeX.wl)), a Markdown parser
@@ -42,7 +42,7 @@ KaTeX's screenshotter corpus ([`LaTeX.wl`](Parser/Kernel/LaTeX.wl)), a Markdown 
 ([`TPTP.wl`](Parser/Kernel/TPTP.wl)), the engine of string patterns
 ([`StringPatterns.wl`](Parser/Kernel/StringPatterns.wl)), and the AST vocabulary — `LeafNode` / `CallNode` /
 … / `ToCodeParser` ([`AST.wl`](Parser/Kernel/AST.wl)). A `Languages/` showcase builds six
-example front-ends (Calculator, JSON, Lisp, Lambda, Brainfuck, ABC), plus OpenQASM, Mermaid and the Wolfram Language itself, on the core;
+example front-ends (Calculator, JSON, Lisp, Lambda, Brainfuck, ABC), plus OpenQASM, Mermaid, HTML and the Wolfram Language itself, on the core;
 `MathMLBoxes`, `MathMLHeld` and `MathMLImport` read MathML to boxes and to expressions as Wolfram 15 does, through a grammar of XML ([`MathML.wl`](Parser/Kernel/MathML.wl));
 `MermaidDiagram` draws a Mermaid flowchart, sequence diagram, state diagram or class diagram as `Graphics`, read by a grammar and laid out in the kernel;
 `WolframLanguageHeld` reads the 7,000 sources of a Wolfram installation as the kernel's reader does, by a compiled lexer and
