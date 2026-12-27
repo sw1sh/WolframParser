@@ -44,7 +44,7 @@ WolframLanguageSyntaxLength::usage = "WolframLanguageSyntaxLength[\"code\"] give
 WolframLanguageGrammar::usage  = "WolframLanguageGrammar[alg] builds the Wolfram Language parser over the algebra alg, an Association with the keys of ASTAlgebra; the parser gives the list of the top-level expressions."
 WolframLanguageConcrete::usage = "WolframLanguageConcrete[\"code\"] parses Wolfram Language source to its concrete syntax tree, as CodeParser`CodeConcreteParse gives it: a ContainerNode of the top-level expressions and the whitespace, newlines and comments around them, in CodeParser's own nodes, every character of the source in a leaf. Source that is not Wolfram Language reads as CodeParser reads it, into its error nodes: nothing fails."
 WolframLanguageBoxes::usage    = "WolframLanguageBoxes[\"code\"] gives the boxes Wolfram 15's front end makes of code typed in an input cell, as it answers FrontEnd`ReparseBoxStructurePacket[code]: each token a string, its long names their characters, each node of the concrete syntax tree a RowBox, whitespace, newlines and comments in their places."
-LinearBoxes::usage             ="LinearBoxes[boxes] stands for the linear syntax \\!\\(...\\) in what WolframLanguageHeld and WolframLanguageHeldNext read, boxes the boxes of its \\(...\\), where the kernel's reader gives the expression ToExpression[boxes, StandardForm, HoldComplete] holds, its inputs one compound expression."
+LinearBoxes::usage             ="LinearBoxes[boxes] stands for the linear syntax \\!\\(...\\) in what WolframLanguageHeld and WolframLanguageHeldNext read, boxes the boxes of its \\(...\\), where the kernel's reader gives the expression ToExpression[boxes, StandardForm, HoldComplete] holds, its inputs one compound expression; LinearBoxes[failure] stands for a group, \\(...\\) or \\!\\(...\\), whose text is no linear syntax, failure the Failure that says where in the group reading stops."
 WolframLanguageSemantic::usage = "WolframLanguageSemantic is the algebra that builds each expression held: its builders give <|\"Expr\" -> HoldComplete[expr], \"Literal\" -> .., \"Chain\" -> ..|>, the flags telling a number literal and a product, into which a minus folds."
 
 Begin["`Private`"]
@@ -947,12 +947,39 @@ linkedItems[list_List] := First /@ Most[NestWhileList[Last, list, # =!= {} &]]
 (* The boxes of linear syntax as Wolfram 15's reader reads them: a \( to its \) its boxes, a \!
 	before it LinearBoxes of them, all held. Inside, \^ \_ \% \& \+ \/ \@ \` build the boxes they
 	name from the box on either side, \( \) group, \* reads the input after it, and the rest is
-	rows of tokens, nested as their concrete syntax tree nests them. *)
-linearHeld::usage = "linearHeld[s] gives the boxes of the linear syntax s, \\(...\\) or \\!\\(...\\), held."
+	rows of tokens, nested as their concrete syntax tree nests them. Text that is no linear syntax, a
+	\% after no script or a \* before no input, stops reading at its first such token: the group is
+	LinearBoxes of the Failure that says where [WL 15.0.0]. *)
+linearHeld::usage = "linearHeld[s] gives the boxes of the linear syntax s, \\(...\\) or \\!\\(...\\), held, or LinearBoxes of the \
+Failure of text that is no linear syntax."
 linearHeld[s_String] := With[{interpret = StringStartsQ[s, "\\!"]},
 	{inner = StringTake[s, {If[interpret, 5, 3], If[StringEndsQ[s, "\\)"], -3, -1]}]},
-	ReplaceAll[HoldComplete @@ {If[interpret, LinearBoxes[linearGroup[inner]], linearGroup[inner]]}, linearInput[HoldComplete[e_]] :> e]
+	Replace[Reap[linearGroup[inner], linearStop], {
+		{boxes_, {}} :> ReplaceAll[HoldComplete @@ {If[interpret, LinearBoxes[boxes], boxes]}, linearInput[HoldComplete[e_]] :> e],
+		{_, {stops_List}} :> HoldComplete @@ {LinearBoxes[linearFailure[First[SortBy[stops, First]], If[interpret, 4, 2]]]}
+	}]
 ]
+
+(* Where reading stops in a group's text, each scan says to linearStop, as {the first character of
+	the token there, the character past it, whether it is an escape of linear syntax read outside
+	it}, the places those of the text it scans; the first of them is where the group's reading stops. *)
+linearFailure::usage = "linearFailure[{position, end, escape}, offset] gives the Failure of a group of linear syntax whose reading stops \
+at its token from the character position to before end of its text, which begins offset characters into the group, escape True for an \
+escape of linear syntax read outside it."
+linearFailure[{position_Integer, end_Integer, escape_}, offset_Integer] := Failure["LinearSyntax", <|
+	"MessageTemplate" -> "Reading the linear syntax stopped at its character `Position`.",
+	"MessageParameters" -> <|"Position" -> position + offset|>,
+	"Position" -> position + offset,
+	"End" -> end + offset,
+	"Escape" -> escape
+|>]
+
+innerGroup::usage = "innerGroup[s, offset] gives the boxes of the text s of a group inside another, whose text holds it offset \
+characters in, and says where its reading stops in the other's text."
+innerGroup[s_String, offset_Integer] := Replace[Reap[linearGroup[s], linearStop], {boxes_, stops_List} :> (
+	Scan[Function[stop, Sow[{First[stop] + offset, stop[[2]] + offset, Last[stop]}, linearStop]], Catenate[stops]];
+	boxes
+)]
 
 (* the boxes of a group's text: a form's, after its \`, else its row's *)
 linearGroup::usage = "linearGroup[s] gives the boxes of the text s of a group: a form's, after its \\`, else its row's."
@@ -963,7 +990,7 @@ linearGroup[s_String] := With[{pieces = linearPieces[s]},
 	}]
 ]
 
-(* the pieces of a group's text: {"Text", t}, {"Box", boxes}, {"Op", o} for a box operator, and
+(* the pieces of a group's text: {"Text", t}, {"Box", boxes}, {"Op", o, at} for a box operator at at, and
 	{"Form"}; a newline or a tab in the text is whitespace, and \  \t \n are their boxes. The text is
 	read an escape or a character at a time, the state {its characters, where it goes on, the pieces
 	read, a linked list, the text not yet a piece}. A scan's data rides in its state, not in a pure
@@ -988,13 +1015,13 @@ linearEscapeStep::usage = "linearEscapeStep[characters, at, c, pieces, text] giv
 linearEscapeStep[characters_List, at_Integer, "(", pieces_List, text_String] := With[{close = groupClose[characters, at + 2]},
 	{
 		First[close],
-		{{"Box", linearGroup[StringJoin[Take[characters, {at + 2, If[Last[close] === 0, First[close] - 3, Length[characters]]}]]]}, textFlushed[{at, pieces, text}]},
+		{{"Box", innerGroup[StringJoin[Take[characters, {at + 2, If[Last[close] === 0, First[close] - 3, Length[characters]]}]], at + 1]}, textFlushed[{at, pieces, text}]},
 		""
 	}
 ]
 linearEscapeStep[_List, at_Integer, ")" | "!", pieces_List, text_String] := {at + 2, pieces, text}
 linearEscapeStep[_List, at_Integer, op : "^" | "_" | "%" | "&" | "+" | "/" | "@", pieces_List, text_String] :=
-	{at + 2, {{"Op", op}, textFlushed[{at, pieces, text}]}, ""}
+	{at + 2, {{"Op", op, at}, textFlushed[{at, pieces, text}]}, ""}
 linearEscapeStep[_List, at_Integer, "`", pieces_List, text_String] := {at + 2, {{"Form"}, textFlushed[{at, pieces, text}]}, ""}
 linearEscapeStep[characters_List, at_Integer, "*", pieces_List, text_String] := With[{star = linearStar[characters, at + 2]},
 	{Last[star], {{"Box", First[star]}, textFlushed[{at, pieces, text}]}, ""}
@@ -1015,22 +1042,52 @@ groupScanStep[{characters_List, at_Integer, depth_Integer}] /; characters[[at]] 
 	{characters, at + 2, depth + Switch[characters[[at + 1]], "(", 1, ")", -1, _, 0]}
 groupScanStep[{characters_List, at_Integer, depth_Integer}] := {characters, at + 1, depth}
 
-(* \* and the input after it, a string or a name and its brackets: the boxes it gives, held where
-	they are no string, and where the text goes on *)
+(* \* and the input after it, a string or a name and the brackets after it: the boxes it gives, held
+	where they are no string, and where the text goes on *)
 linearStar::usage = "linearStar[characters, from] gives {the boxes of the input after a \\* from from on, where the text goes on}."
 linearStar[characters_List, start_Integer] := With[{from = start + LengthWhile[Drop[characters, start - 1], # === " " &]},
 	{end = starEnd[characters, from]},
+	starStop[characters, from, end];
 	{starBoxes[StringJoin[Take[characters, {from, end - 1}]]], end}
 ]
 
-starEnd::usage = "starEnd[characters, from] gives where the input of a \\* from from on ends: past a string, or past a name and its \
-brackets."
+(* Other input after a \* stops reading at its first token, a name's at the token after it, and the
+	group's \) after nothing, or after a name, as an escape read outside linear syntax, as a \ after
+	a name is [WL 15.0.0]. *)
+starStop::usage = "starStop[characters, from, end] says to linearStop where reading stops at the input of a \\* from from to before end, \
+where it is no string and no name with its brackets."
+starStop[characters_List, from_Integer, _Integer] /; from > Length[characters] := Sow[{from, from + 2, True}, linearStop]
+starStop[characters_List, from_Integer, end_Integer] /; characters[[from]] === "\"" || (starNameQ[characters[[from]]] && end > linearTokenEnd[characters, from]) :=
+	Null
+starStop[characters_List, from_Integer, _Integer] /; starNameQ[characters[[from]]] := With[{next = linearTokenEnd[characters, from]},
+	{at = next + LengthWhile[Drop[characters, next - 1], # === " " &]},
+	Sow[
+		Which[
+			at > Length[characters], {at, at + 2, True},
+			characters[[at]] === "\\" && at < Length[characters], {at, at + 2, True},
+			True, {at, linearTokenEnd[characters, at], False}
+		],
+		linearStop
+	]
+]
+starStop[characters_List, from_Integer, _Integer] := Sow[
+	{from, If[characters[[from]] === "\\" && from < Length[characters], from + 2, linearTokenEnd[characters, from]], False},
+	linearStop
+]
+
+starNameQ::usage = "starNameQ[c] is True for a character that begins a name: a letter, $ or `."
+starNameQ[c_String] := LetterQ[c] || c === "$" || c === "`"
+
+linearTokenEnd::usage = "linearTokenEnd[characters, from] gives the place past the letters, digits, $ and ` from from on, or past the one character \
+there where none is one."
+linearTokenEnd[characters_List, from_Integer] := from + Max[1, LengthWhile[Drop[characters, from - 1], LetterQ[#] || DigitQ[#] || # === "$" || # === "`" &]]
+
+starEnd::usage = "starEnd[characters, from] gives where the input of a \\* from from on ends: past a string, or past a name and the \
+brackets right after it, the text after them boxes again [WL 15.0.0]."
 starEnd[characters_List, from_Integer] /; from <= Length[characters] && characters[[from]] === "\"" :=
 	1 + Last @ NestWhile[stringScanStep, {characters, from + 1}, scanOnQ[#] && First[#][[Last[#]]] =!= "\"" &]
-starEnd[characters_List, from_Integer] := Last @ NestWhile[
-	{First[#], bracketsEnd[First[#], Last[#]]} &,
-	{characters, from + LengthWhile[Drop[characters, from - 1], LetterQ[#] || DigitQ[#] || # === "$" || # === "`" &]},
-	scanOnQ[#] && First[#][[Last[#]]] === "[" &
+starEnd[characters_List, from_Integer] := With[{next = from + LengthWhile[Drop[characters, from - 1], LetterQ[#] || DigitQ[#] || # === "$" || # === "`" &]},
+	If[next <= Length[characters] && characters[[next]] === "[", bracketsEnd[characters, next], next]
 ]
 
 stringScanStep::usage = "stringScanStep[{characters, at}] gives the scan's place past the character at at of a string, or the escape there."
@@ -1176,13 +1233,18 @@ bracketInside[ts_List, i_Integer, j_Integer] := linearFoldBrackets[Take[ts, {i +
 
 (* The box operators of a row folded into the boxes they build, by precedence: \& and \+ the
 	tightest, then \_, \^, the prefix \@ and, the loosest, \/. The scripts and \@ read to the
-	right, \/ to the left; \% gives the third box of the script or root before it. Each reader takes
-	the tokens and a place and gives {the boxes it reads, the place after them}. *)
+	right, \/ to the left; \% gives the third box of the script or root before it, and one after
+	none stops reading there [WL 15.0.0]. Each reader takes the tokens and a place and gives {the
+	boxes it reads, the place after them}. *)
 linearFold::usage = "linearFold[ts] gives the tokens and boxes of the row ts, its box operators folded into the boxes they build."
 linearFold[ts_List] := Reverse @ linkedItems @ Last @ NestWhile[foldStep, {ts, 1, {}}, scanOnQ]
 
 foldStep::usage = "foldStep[{ts, i, items}] gives the place after the token, or the boxes of the operators, at token i of ts, and the \
 items read, a linked list, with them."
+foldStep[{ts_List, i_Integer, items_List}] /; MatchQ[ts[[i]], {"Op", "%", _Integer}] := (
+	Sow[{ts[[i, 3]], ts[[i, 3]] + 2, False}, linearStop];
+	{ts, i + 1, items}
+)
 foldStep[{ts_List, i_Integer, items_List}] /; boxOperatorAtQ[ts, i] := With[{read = linearFraction[ts, i]},
 	{ts, Max[Last[read], i + 1], {{"Box", First[read]}, items}}
 ]
@@ -1190,13 +1252,13 @@ foldStep[{ts_List, i_Integer, items_List}] := {ts, i + 1, {ts[[i]], items}}
 
 boxOperatorAtQ::usage = "boxOperatorAtQ[ts, i] is True where a box operator's boxes begin at token i of ts."
 boxOperatorAtQ[ts_List, i_Integer] := Or[
-	MatchQ[ts[[i]], {"Op", _}],
-	i < Length[ts] && MatchQ[ts[[i]], {"Tok", _String, 9, _String}] && MatchQ[ts[[i + 1]], {"Op", _}],
-	!linearPrefixQ[ts[[i]]] && With[{end = linearPrimaryEnd[ts, i]}, end >= i && end < Length[ts] && MatchQ[ts[[end + 1]], {"Op", _}]]
+	MatchQ[ts[[i]], {"Op", __}],
+	i < Length[ts] && MatchQ[ts[[i]], {"Tok", _String, 9, _String}] && MatchQ[ts[[i + 1]], {"Op", __}],
+	!linearPrefixQ[ts[[i]]] && With[{end = linearPrimaryEnd[ts, i]}, end >= i && end < Length[ts] && MatchQ[ts[[end + 1]], {"Op", __}]]
 ]
 
 linearOpQ::usage = "linearOpQ[ts, i, o] is True where token i of ts is the box operator o."
-linearOpQ[ts_List, i_Integer, o_String] := i <= Length[ts] && ts[[i]] === {"Op", o}
+linearOpQ[ts_List, i_Integer, o_String] := i <= Length[ts] && MatchQ[ts[[i]], {"Op", o, _}]
 
 linearOperand::usage = "linearOperand[ts, i] gives the operand of a box operator at token i of ts: its boxes, an operator's text, or \
 \"\" for none."
@@ -1293,8 +1355,9 @@ linearItems[{}] := ""
 linearItems[{one_}] := one
 linearItems[items_List] := RowBox[items]
 
-(* a node of a concrete syntax tree as boxes: a call's brackets in its row, a pattern's or a slot's
-	leaves one string, whitespace other than spaces, tabs and newlines kept *)
+(* a node of a concrete syntax tree as boxes: a call's brackets in its row, those left open too, a
+	pattern's or a slot's leaves one string, whitespace other than spaces, tabs and newlines kept, an
+	operand left out nothing [WL 15.0.0] *)
 linearCST[CodeParser`LeafNode[kind_, t_String, _], boxes_] := Which[
 	(MatchQ[kind, Whitespace | Token`Newline | Token`Comment] && StringMatchQ[t, (" " | "\t" | "\n" | "\r") ...]) ||
 		StringStartsQ[ToString[kind], "Token`Fake`"] || t === "", Nothing,
@@ -1304,8 +1367,9 @@ linearCST[CodeParser`LeafNode[kind_, t_String, _], boxes_] := Which[
 linearCST[CodeParser`CompoundNode[_, children_List, _], boxes_] := With[{parts = linearCST[#, boxes] & /@ children},
 	If[AllTrue[parts, StringQ], StringJoin[parts], RowBox[parts]]
 ]
-linearCST[CodeParser`CallNode[{head_}, CodeParser`GroupNode[_, children_List, _], _], boxes_] :=
-	RowBox[DeleteCases[Prepend[linearCST[#, boxes] & /@ children, linearCST[head, boxes]], Nothing]]
+linearCST[CodeParser`CallNode[head_List, _[_, children_List, _], _], boxes_] :=
+	RowBox[DeleteCases[Join[linearCST[#, boxes] & /@ head, linearCST[#, boxes] & /@ children], Nothing]]
+linearCST[CodeParser`ErrorNode[_, t_String, _], _] := If[t === "", Nothing, linearLeaf[t]]
 linearCST[_[_, children_List, _], boxes_] := With[{items = DeleteCases[linearCST[#, boxes] & /@ children, Nothing]},
 	Which[items === {}, Nothing, Length[items] === 1, items[[1]], True, RowBox[items]]
 ]

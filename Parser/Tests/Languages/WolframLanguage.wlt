@@ -583,7 +583,8 @@ VerificationTest[
 
 (* === the characters of linear syntax's escapes, \:f7c1 for \! and the rest, which a name would
    hold: the name reads as their spelling with backslashes does, and nothing in it is evaluated;
-   wlLinearProbe's value is boxes, which a \* that evaluated it would read === *)
+   wlLinearProbe's value is boxes, which a \* that evaluated it would read, and a \* of a name
+   without brackets stops reading at the \) after it, as in Wolfram 15 === *)
 $wlLinear = FromCharacterCode /@ <|"!" -> 63425, "(" -> 63433, ")" -> 63424, "*" -> 63432, "+" -> 63435|>;
 VerificationTest[
     Module[{count = 0},
@@ -591,14 +592,14 @@ VerificationTest[
             wlLinearProbe := (count++; RowBox[{"q"}]);
             {
                 Map[
-                    WolframLanguageHeld,
+                    Replace[WolframLanguageHeld[#], {HoldComplete[LinearBoxes[f_Failure]]} :> {f["Position"], f["End"], f["Escape"]}] &,
                     {$wlLinear["!"] <> $wlLinear["("] <> $wlLinear["*"] <> "wlLinearProbe" <> $wlLinear[")"], "\\:f7c1\\:f7c9\\:f7c8wlLinearProbe\\:f7c0", "\\!\\(\\*wlLinearProbe\\)"}
                 ],
                 count
             }
         ]
     ],
-    {ConstantArray[{HoldComplete[LinearBoxes[wlLinearProbe]]}, 3], 0},
+    {ConstantArray[{20, 22, True}, 3], 0},
     TestID -> "wl linear: a name of linear syntax's characters reads as their spelling, evaluating nothing"]
 VerificationTest[
     Map[
@@ -989,6 +990,10 @@ $wlLinearCases = {
     {"TraditionalForm\\`x", HoldComplete[FormBox["x", TraditionalForm]]},
     {"\\`x", HoldComplete[FormBox["x", StandardForm]]},
     {" \\` x", HoldComplete[FormBox["x", StandardForm]]},
+    {"x +", HoldComplete[RowBox[{"x", "+"}]]},
+    {"f[", HoldComplete[RowBox[{"f", "["}]]},
+    {"f [x]", HoldComplete[RowBox[{"f", "[", "x", "]"}]]},
+    {"\\*RowBox[{\"a\"}][2]", HoldComplete[RowBox[{RowBox[{"a"}], "[", "2", "]"}]]},
     {"a; b", HoldComplete[RowBox[{"a", ";", "b"}]]},
     {"x\\&y", HoldComplete[OverscriptBox["x", "y"]]},
     {"1.5", HoldComplete["1.5"]},
@@ -1044,6 +1049,11 @@ VerificationTest[
     {wlStop[WolframLanguageHeld["\\!\\(x"]], WolframLanguageHeldNext["a = 1\n\\!\\(x\\^2\\)", 7]},
     {{6, True}, {HoldComplete[LinearBoxes[SuperscriptBox["x", "2"]]], 17, <|"Warnings" -> {}|>}},
     TestID -> "wl linear: a group not closed is incomplete; a statement of one reads one at a time"]
+VerificationTest[
+    Map[Function[s, Replace[WolframLanguageHeld[s], {HoldComplete[LinearBoxes[f_Failure]]} :> {f["Position"], f["End"], f["Escape"]}]],
+        {"\\(x\\%y\\)", "\\!\\(x\\^a\\%b\\%c\\)", "\\!\\(\\%\\(x\\%y\\)\\)", "\\!\\(\\*\\)", "\\!\\(\\*x y\\)", "\\!\\(\\*x\\^2\\)", "\\!\\(\\*1\\)"}],
+    {{4, 6, False}, {12, 14, False}, {5, 7, False}, {7, 9, True}, {9, 10, False}, {8, 10, True}, {7, 8, False}},
+    TestID -> "wl linear: text that is no linear syntax is LinearBoxes of the Failure that says where its reading stops"]
 
 (* a colon after a pattern gives its default, and only there; a tilde's operands read as a notebook reads them *)
 VerificationTest[
