@@ -17,7 +17,7 @@ RelatedGuides: [ParserZoo]
 ## Details & Options
 
 - Wolfram Language source can hold boxes written as text, linear syntax: a group that a backslash and an opening parenthesis open and a backslash and a closing parenthesis close. A backslash and an exclamation mark before the group ask for it to be read as input; blanks and comments may come between them. Before nothing, they are a group not closed; before any other token, reading stops past that token.
-- Inside a group, a backslash before a caret, an underscore, a percent sign, an ampersand, a plus sign, a slash or an at sign builds a superscript, a subscript, the third box of a script, the subscript of a superscript, or a root, an overscript, an underscript, a fraction or a square root from the boxes beside it. A backslash before an asterisk reads the input after it as boxes, a backslash before a backtick gives the boxes after it the form before it, [StandardForm]() where there is none, and a backslash before a space, `t` or `n` is a space, a tab or a newline. A string is one token, its backslashes and parentheses its own characters; one not closed leaves the source incomplete. The rest is a row of tokens, nested as the operators between them nest.
+- Inside a group, a backslash before a caret, an underscore, a percent sign, an ampersand, a plus sign, a slash or an at sign builds a superscript, a subscript, the third box of a script, the subscript of a superscript, or a root, an overscript, an underscript, a fraction or a square root from the boxes beside it. A backslash before an asterisk reads the input after it as boxes, a backslash before a backtick gives the boxes after it the form before it, [StandardForm]() where there is none, and a backslash before a space, `t` or `n` is a space, a tab or a newline. A string is one token, its backslashes and parentheses its own characters; one not closed leaves the source incomplete. The rest is a row of tokens, nested as the operators between them nest. The sign of an integral, and a sign with its limits after it of an integral, a sum or a product, takes the rest of its product as its operand, one box; one with an exponent stays in the row.
 - A group alone reads as its boxes, as the kernel's reader reads it. A group read as input reads as `LinearBoxes` of its boxes, where the kernel's reader gives the expression <code>[ToExpression]()[*boxes*, [StandardForm](), [HoldComplete]()]</code> holds, its inputs one compound expression, so that a program reading source makes it with its own [ToExpression](). Boxes that do not read are a syntax error of the source.
 - A group whose text is no linear syntax, such as one with a backslash and a percent sign after no script, or a backslash and an asterisk before no string and no name with its brackets, reads as `LinearBoxes` of a [Failure]() whose `"Position"` is the character of the group where reading stops, `"End"` the character past its token there, and `"Escape"` whether that token is an escape of linear syntax read outside it. It too is a syntax error of the source.
 - Inside a group, a backslash and an exclamation mark before a group, blanks between them, ask for that group to be read as input: it is `LinearBoxes` of its boxes among the boxes around it, which the kernel's reader reads first. Right before a backslash and a caret, an underscore, a slash, an ampersand or a plus sign, they are a box of their own, the character U+F7C1 they stand for; before any other token, reading stops at that token, the caret past it where it begins an expression and at it otherwise.
@@ -66,6 +66,14 @@ WolframLanguageHeld["\\(x\\^2\\%i\\)"]
 ```
 
 <!-- => {HoldComplete[SubsuperscriptBox["x", "i", "2"]]} -->
+
+An integral's sign and its operand, the rest of its product, the integral within it a factor of its own:
+
+```wl
+WolframLanguageHeld["\\(\\[Integral] x \\[DifferentialD]x \\[Integral] y \\[DifferentialD]y\\)"]
+```
+
+<!-- => {HoldComplete[RowBox[{"\[Integral]", RowBox[{"x", RowBox[{"\[DifferentialD]", "x"}], RowBox[{"\[Integral]", RowBox[{"y", RowBox[{"\[DifferentialD]", "y"}]}]}]}]}]]} -->
 
 Input after a backslash and an asterisk is read as boxes:
 

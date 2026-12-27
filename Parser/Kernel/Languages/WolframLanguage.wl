@@ -1429,8 +1429,29 @@ linearCST[CodeParser`CompoundNode[_, children_List, _], boxes_] := With[{parts =
 linearCST[CodeParser`CallNode[head_List, _[_, children_List, _], _], boxes_] :=
 	RowBox[DeleteCases[Join[linearCST[#, boxes] & /@ head, linearCST[#, boxes] & /@ children], Nothing]]
 linearCST[CodeParser`ErrorNode[_, t_String, _], _] := If[t === "", Nothing, linearLeaf[t]]
-linearCST[_[_, children_List, _], boxes_] := With[{items = DeleteCases[linearCST[#, boxes] & /@ children, Nothing]},
-	Which[items === {}, Nothing, Length[items] === 1, items[[1]], True, RowBox[items]]
+(* an integral's sign, and a sign of an integral with its limits after it, or of a sum or a product
+	with its limits, takes the rest of its product as its operand, one box: \[Integral] f
+	\[DifferentialD]x is RowBox[{"\[Integral]", RowBox[{"f", RowBox[{"\[DifferentialD]", "x"}]}]}],
+	and in \[Integral] x \[DifferentialD]x \[Integral] y \[DifferentialD]y the second integral is
+	the last factor of the first one's operand [WL 15.0.0] *)
+linearCST[node : _[_, children_List, _], boxes_] := Module[{integralQ, signQ, item, items, nest, timesQ, row},
+	integralQ = Function[n, MatchQ[n, (CodeParser`PrefixNode | CodeParser`PrefixBinaryNode)[h_, _List, _] /;
+		MemberQ[Flatten[$longNameTable["Integrals"][[All, 2 ;; 3]]], h]]];
+	signQ = Function[b, integralQ[b] || MatchQ[b,
+		(SubscriptBox | SubsuperscriptBox)[Alternatives @@ Lookup[longNameCharacters[], $longNameTable["Integrals"][[All, 1]]], __] |
+		(SubscriptBox | SuperscriptBox | SubsuperscriptBox | UnderscriptBox | OverscriptBox | UnderoverscriptBox)["\[Sum]" | "\[Product]", __]]];
+	item = Function[n, If[integralQ[n], n, linearCST[n, boxes]]];
+	items = Function[ns, DeleteCases[Catenate[Function[n, If[MatchQ[n, CodeParser`InfixNode[Times, _List, _]], item /@ n[[2]], {item[n]}]] /@ ns], Nothing]];
+	nest = Function[list, Replace[FirstPosition[list, _?signQ, None, {1}, Heads -> False], {
+		{p_} :> Append[Take[list, p - 1], With[{sign = If[integralQ[list[[p]]], linearCST[First[list[[p, 2]]], boxes], list[[p]]],
+			operand = If[integralQ[list[[p]]], Join[items[Rest[list[[p, 2]]]], Drop[list, p]], Drop[list, p]]},
+			If[operand === {}, sign, RowBox[{sign, linearItems[nest[operand]]}]]
+		]],
+		None -> list
+	}]];
+	timesQ = integralQ[node] || MatchQ[node, CodeParser`InfixNode[Times, _List, _]];
+	row = If[timesQ, items[{node}], DeleteCases[linearCST[#, boxes] & /@ children, Nothing]];
+	Which[timesQ && AnyTrue[row, signQ], linearItems[nest[row]], row === {}, Nothing, Length[row] === 1, row[[1]], True, RowBox[row]]
 ]
 
 (* a token's text as a box: its long names their characters, <| and |> theirs *)

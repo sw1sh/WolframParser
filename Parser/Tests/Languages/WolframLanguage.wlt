@@ -1086,6 +1086,24 @@ VerificationTest[
         {"\\!>>a", "\\!<<a", "\\!>>>a", "x \\!>>a", "\\!>>", "\\! << a", "\\!<<\"f\""}],
     {{{6, False}, 2}, {{6, False}, 2}, {{7, False}, 2}, {{8, False}, 4}, {{3, False}, 2}, {{8, False}, 3}, {{8, False}, 2}},
     TestID -> "wl linear: a \\! before <<, >> or >>> stops reading past its file, or at the operator with none"]
+VerificationTest[
+    WolframLanguageHeld /@ {"\\(\\[Integral] f \\[DifferentialD]x\\)", "\\(\\[Integral] \\[Integral] f \\[DifferentialD]x \\[DifferentialD]y\\)",
+        "\\(\\[Integral] x \\[DifferentialD]x \\[Integral] y \\[DifferentialD]y\\)", "\\(a \\[Integral] x \\[DifferentialD]x + 1\\)", "\\(\\[Integral]\\)"},
+    {{HoldComplete[RowBox[{"\[Integral]", RowBox[{"f", RowBox[{"\[DifferentialD]", "x"}]}]}]]},
+     {HoldComplete[RowBox[{"\[Integral]", RowBox[{"\[Integral]", RowBox[{"f", RowBox[{"\[DifferentialD]", "x"}], RowBox[{"\[DifferentialD]", "y"}]}]}]}]]},
+     {HoldComplete[RowBox[{"\[Integral]", RowBox[{"x", RowBox[{"\[DifferentialD]", "x"}], RowBox[{"\[Integral]", RowBox[{"y", RowBox[{"\[DifferentialD]", "y"}]}]}]}]}]]},
+     {HoldComplete[RowBox[{RowBox[{"a", RowBox[{"\[Integral]", RowBox[{"x", RowBox[{"\[DifferentialD]", "x"}]}]}]}], "+", "1"}]]},
+     {HoldComplete["\[Integral]"]}},
+    TestID -> "wl linear: an integral's sign takes the rest of its product as its operand, one box"]
+VerificationTest[
+    WolframLanguageHeld /@ {"\\(\\[Integral]\\_0\\%1 f \\[DifferentialD]x\\)", "\\(a \\[Sum]\\_i x y\\)", "\\(\\[Sum]\\_i \\[Product]\\_j x y\\)",
+        "\\(\\[Integral]\\^b x \\[DifferentialD]x\\)", "\\(\\[Sum]\\_i x + y\\)"},
+    {{HoldComplete[RowBox[{SubsuperscriptBox["\[Integral]", "0", "1"], RowBox[{"f", RowBox[{"\[DifferentialD]", "x"}]}]}]]},
+     {HoldComplete[RowBox[{"a", RowBox[{SubscriptBox["\[Sum]", "i"], RowBox[{"x", "y"}]}]}]]},
+     {HoldComplete[RowBox[{SubscriptBox["\[Sum]", "i"], RowBox[{SubscriptBox["\[Product]", "j"], RowBox[{"x", "y"}]}]}]]},
+     {HoldComplete[RowBox[{SuperscriptBox["\[Integral]", "b"], "x", RowBox[{"\[DifferentialD]", "x"}]}]]},
+     {HoldComplete[RowBox[{RowBox[{SubscriptBox["\[Sum]", "i"], "x"}], "+", "y"}]]}},
+    TestID -> "wl linear: a sign with its limits after it, of an integral, a sum or a product, takes the rest of its product; one with an exponent does not"]
 
 (* a colon after a pattern gives its default, and only there; a tilde's operands read as a notebook reads them *)
 VerificationTest[
