@@ -175,7 +175,7 @@ program[Verbatim[BlankNullSequence][]] := repeat[characterClass[codeIn["Any"]], 
 (* the same name in a name's own part matches nothing [WL 15.0.0] *)
 program[Verbatim[Pattern][x_Symbol, p_]] := named[HoldComplete[x], ReplaceAll[program[p], named[HoldComplete[x], _] -> alternatives[{}]]]
 program[p_StringExpression] := sequence[program /@ List @@ p]
-program[p_Alternatives] := alternativesProgram[program /@ alternativesParts[p]]
+program[p_Alternatives] := alternativesProgram[If[$oneClass, program /@ alternativesParts[p], innerProgram /@ List @@ p]]
 program[p_List] := alternativesProgram[program /@ p]
 program[Verbatim[Repeated][p_]] := repeatOf[program[p], 1, Infinity]
 program[Verbatim[Repeated][p_, max_Integer]] := repeatOf[program[p], 1, max]
@@ -246,9 +246,13 @@ alternativesProgram[parts_List] := Which[
 		alternatives[parts]
 ]
 
-(* the parts of alternatives inside alternatives, in the order given, which Wolfram 15 takes as one
-	alternatives [WL 15.0.0] *)
-alternativesParts[p_Alternatives] := Catenate[Map[Function[part, If[Head[part] === Alternatives, alternativesParts[part], {part}]], List @@ p]]
+(* The parts of alternatives and of those inside them, in the order given. In the program of every way,
+	alternatives inside alternatives are a part of their own, one class or not by themselves, as Wolfram 15
+	takes them: "b" matches ("a" | LetterCharacter) | "b" in two ways, and "a" | LetterCharacter | "b" in
+	one [WL 15.0.0] *)
+alternativesParts[p_Alternatives] := Catenate[Map[Function[part, If[Head[part] === Alternatives, $merged = True; alternativesParts[part], {part}]], List @@ p]]
+innerProgram[p_Alternatives] := ownPart[program[p]]
+innerProgram[p_] := program[p]
 
 (* A part of one character that Wolfram 15 keeps apart, in Verbatim, Shortest or Longest: in the
 	program of every way, never one class with the alternatives beside it [WL 15.0.0] *)

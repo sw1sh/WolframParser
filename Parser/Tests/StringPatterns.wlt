@@ -383,6 +383,16 @@ VerificationTest[
     TestID -> "string patterns: every way as Wolfram 15 counts the ways of alternatives and of empty iterations"
 ]
 
+(* alternatives inside alternatives are a part of their own, one class or not by themselves *)
+VerificationTest[
+    With[{cases = {{"b", ("a" | LetterCharacter) | "b"}, {"b", "a" | LetterCharacter | "b"}, {"b", "ab" | ("b" | LetterCharacter)}, {"a", WordCharacter | (DigitCharacter | "a")},
+            {"b", ("b" | "b") | "1" | "a" ..}, {"a", (LetterCharacter | LetterCharacter) | "a"}, {"ab", ((("a" | "b") | LetterCharacter) | "b") ..}}},
+        {Map[Length[engineMatches[#[[1]], {#[[2]]}, "All"]] &, cases],
+            Map[Function[c, Map[StringTake[c[[1]], {#[[1]] + 1, #[[2]]}] &, engineMatches[c[[1]], {c[[2]]}, "All"]]], cases] === Map[StringCases[#[[1]], #[[2]], Overlaps -> All] &, cases]}],
+    {{2, 1, 1, 2, 1, 2, 11}, True},
+    TestID -> "string patterns: every way of alternatives inside alternatives, as Wolfram 15 counts them"
+]
+
 (* the programs of regular expressions, matched as Wolfram 15 matches them: the texts, each match's
    groups as "$n" takes them, and every way of each *)
 regexAnswers[s_String, re_String] := With[{p = StringPatternProgram[RegularExpression[re]]},
