@@ -44,7 +44,7 @@ WolframLanguageSyntaxLength::usage = "WolframLanguageSyntaxLength[\"code\"] give
 WolframLanguageGrammar::usage  = "WolframLanguageGrammar[alg] builds the Wolfram Language parser over the algebra alg, an Association with the keys of ASTAlgebra; the parser gives the list of the top-level expressions."
 WolframLanguageConcrete::usage = "WolframLanguageConcrete[\"code\"] parses Wolfram Language source to its concrete syntax tree, as CodeParser`CodeConcreteParse gives it: a ContainerNode of the top-level expressions and the whitespace, newlines and comments around them, in CodeParser's own nodes, every character of the source in a leaf. Source that is not Wolfram Language reads as CodeParser reads it, into its error nodes: nothing fails."
 WolframLanguageBoxes::usage    = "WolframLanguageBoxes[\"code\"] gives the boxes Wolfram 15's front end makes of code typed in an input cell, as it answers FrontEnd`ReparseBoxStructurePacket[code]: each token a string, its long names their characters, each node of the concrete syntax tree a RowBox, whitespace, newlines and comments in their places."
-LinearBoxes::usage             ="LinearBoxes[boxes] stands for the linear syntax \\!\\(...\\) in what WolframLanguageHeld and WolframLanguageHeldNext read, boxes the boxes of its \\(...\\), where the kernel's reader gives MakeExpression[boxes, StandardForm]."
+LinearBoxes::usage             ="LinearBoxes[boxes] stands for the linear syntax \\!\\(...\\) in what WolframLanguageHeld and WolframLanguageHeldNext read, boxes the boxes of its \\(...\\), where the kernel's reader gives the expression ToExpression[boxes, StandardForm, HoldComplete] holds, its inputs one compound expression."
 WolframLanguageSemantic::usage = "WolframLanguageSemantic is the algebra that builds each expression held: its builders give <|\"Expr\" -> HoldComplete[expr], \"Literal\" -> .., \"Chain\" -> ..|>, the flags telling a number literal and a product, into which a minus folds."
 
 Begin["`Private`"]
@@ -1065,11 +1065,13 @@ starBoxes[text_String] := Replace[WolframLanguageHeld[text], {
 }]
 
 (* the form before a \`: the symbol a name names, else its boxes *)
-linearForm::usage = "linearForm[pieces] gives the form the pieces before a \\` name."
+linearForm::usage = "linearForm[pieces] gives the form the pieces before a \\` name, StandardForm where they are blank."
 linearForm[pieces_List] := With[{boxes = linearRow[pieces]},
-	If[StringQ[boxes] && StringMatchQ[boxes, (LetterCharacter | "$") ~~ (WordCharacter | "$" | "`") ...],
-		Replace[WolframLanguageHeld[boxes], {{HoldComplete[x_Symbol]} :> linearInput[HoldComplete[x]], _ :> boxes}],
-		boxes
+	Which[
+		StringQ[boxes] && StringMatchQ[boxes, WhitespaceCharacter ...], StandardForm,
+		StringQ[boxes] && StringMatchQ[boxes, (LetterCharacter | "$") ~~ (WordCharacter | "$" | "`") ...],
+			Replace[WolframLanguageHeld[boxes], {{HoldComplete[x_Symbol]} :> linearInput[HoldComplete[x]], _ :> boxes}],
+		True, boxes
 	]
 ]
 
@@ -1237,9 +1239,16 @@ subLimits[_List, b_, {x_, i_Integer}] := {SubscriptBox[b, x], i}
 linearSup::usage = "linearSup[ts, i] gives a subscript with the superscript after it."
 linearSup[ts_List, i_Integer] := supAfter[ts, linearSub[ts, i]]
 
-supAfter::usage = "supAfter[ts, {b, i}] gives the boxes b with the \\^ superscript at token i of ts."
-supAfter[ts_List, {b_, i_Integer}] /; linearOpQ[ts, i, "^"] := With[{x = linearRoot[ts, i + 1]}, {SuperscriptBox[b, First[x]], Last[x]}]
+supAfter::usage = "supAfter[ts, {b, i}] gives the boxes b with the \\^ superscript at token i of ts, and its \\% subscript."
+supAfter[ts_List, {b_, i_Integer}] /; linearOpQ[ts, i, "^"] := supLimits[ts, b, linearRoot[ts, i + 1]]
 supAfter[_List, read_List] := read
+
+supLimits::usage = "supLimits[ts, b, {x, i}] gives the boxes b with the superscript x and the \\% subscript at token i of ts, a \\^ \
+superscript after them of the whole."
+supLimits[ts_List, b_, {x_, i_Integer}] /; linearOpQ[ts, i, "%"] := With[{y = linearSub[ts, i + 1]},
+	supAfter[ts, {SubsuperscriptBox[b, First[y], x], Last[y]}]
+]
+supLimits[_List, b_, {x_, i_Integer}] := {SuperscriptBox[b, x], i}
 
 linearRoot::usage = "linearRoot[ts, i] gives the root of a \\@ at token i of ts, else a superscript."
 linearRoot[ts_List, i_Integer] /; linearOpQ[ts, i, "@"] := rootAfter[ts, linearRoot[ts, i + 1]]

@@ -176,7 +176,7 @@ pair once.
 | 6 | Slot | `#` `Slot[1]`, `#n` `Slot[n]`, `#name` `Slot["name"]` with its long names read, `#"text"` `Slot` of the string, `##` `SlotSequence[1]`, `##n` `SlotSequence[n]`. |
 | 7 | Out | `%` `Out[]`, `%%` `Out[-2]`, `%` k times `Out[-k]`, `%n` `Out[n]`. |
 | 8 | File | The name of `<<`, `>>` or `>>>`: a quoted one as a string; else its characters with `\.hh`, `\:hhhh` and `\[Name]` decoded, as a string. |
-| 20 | Boxes | Linear syntax: `\(...\)` its boxes; `\!\(...\)` `` Wolfram`Parser`Languages`WolframLanguage`LinearBoxes[boxes] ``, whose `MakeExpression` the kernel applies. |
+| 20 | Boxes | Linear syntax: `\(...\)` its boxes; `\!\(...\)` `` Wolfram`Parser`Languages`WolframLanguage`LinearBoxes[boxes] ``, whose expression the kernel reads as `ToExpression` reads the boxes. |
 | 100 | Tag | A word of one token after a `::`, or of a query that does not begin its statement: the text as a string. |
 
 ## Failures and warnings

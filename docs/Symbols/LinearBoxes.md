@@ -17,8 +17,8 @@ RelatedGuides: [ParserZoo]
 ## Details & Options
 
 - Wolfram Language source can hold boxes written as text, linear syntax: a group that a backslash and an opening parenthesis open and a backslash and a closing parenthesis close. A backslash and an exclamation mark before the group ask for it to be read as input.
-- Inside a group, a backslash before a caret, an underscore, a percent sign, an ampersand, a plus sign, a slash or an at sign builds a superscript, a subscript, the third box of a script or a root, an overscript, an underscript, a fraction or a square root from the boxes beside it. A backslash before an asterisk reads the input after it as boxes, a backslash before a backtick gives the boxes after it the form before it, and a backslash before a space, `t` or `n` is a space, a tab or a newline. The rest is a row of tokens, nested as the operators between them nest.
-- A group alone reads as its boxes, as the kernel's reader reads it. A group read as input reads as `LinearBoxes` of its boxes, where the kernel's reader gives the expression <code>[MakeExpression]()[*boxes*, [StandardForm]()]</code> makes of them, so that a program reading source makes it with its own [MakeExpression]().
+- Inside a group, a backslash before a caret, an underscore, a percent sign, an ampersand, a plus sign, a slash or an at sign builds a superscript, a subscript, the third box of a script, the subscript of a superscript, or a root, an overscript, an underscript, a fraction or a square root from the boxes beside it. A backslash before an asterisk reads the input after it as boxes, a backslash before a backtick gives the boxes after it the form before it, [StandardForm]() where there is none, and a backslash before a space, `t` or `n` is a space, a tab or a newline. The rest is a row of tokens, nested as the operators between them nest.
+- A group alone reads as its boxes, as the kernel's reader reads it. A group read as input reads as `LinearBoxes` of its boxes, where the kernel's reader gives the expression <code>[ToExpression]()[*boxes*, [StandardForm](), [HoldComplete]()]</code> holds, its inputs one compound expression, so that a program reading source makes it with its own [ToExpression](). Boxes that do not read are a syntax error of the source.
 - `LinearBoxes` has no definitions; it holds the boxes as they are.
 
 ## Basic Examples
@@ -34,7 +34,7 @@ held = WolframLanguageHeld["\\!\\(x\\^2\\) + 1"]
 The expression the kernel's reader gives in its place:
 
 ```wl
-Cases[held, LinearBoxes[b_] :> MakeExpression[b, StandardForm], Infinity]
+Cases[held, LinearBoxes[b_] :> ToExpression[b, StandardForm, HoldComplete], Infinity]
 ```
 
 <!-- => {HoldComplete[x^2]} -->
@@ -56,6 +56,14 @@ WolframLanguageHeld["\\(x\\_i\\^2 + \\@y\\/z\\)"]
 ```
 
 <!-- => {HoldComplete[RowBox[{SuperscriptBox[SubscriptBox["x", "i"], "2"], "+", FractionBox[SqrtBox["y"], "z"]}]]} -->
+
+A backslash and a percent sign after a superscript give it a subscript:
+
+```wl
+WolframLanguageHeld["\\(x\\^2\\%i\\)"]
+```
+
+<!-- => {HoldComplete[SubsuperscriptBox["x", "i", "2"]]} -->
 
 Input after a backslash and an asterisk is read as boxes:
 
