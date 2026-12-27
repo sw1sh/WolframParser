@@ -962,6 +962,13 @@ VerificationTest[
         WolframLanguageProgram["f[1, \\\n  2"]},
     {True, "\"a\\\n  b\" <> c", None},
     TestID -> "wl program: a source with line continuations is read without them, one in a string left to the string"]
+(* a continuation within a comment's mark, which is one only once the continuation is gone: the program's
+   statements are those WolframLanguageHeldNext reads, or it has none *)
+VerificationTest[
+    With[{next = Function[s, DeleteCases[First /@ Rest[NestWhileList[WolframLanguageHeldNext[s, #[[2]]] &, {None, 1}, #[[2]] <= StringLength[s] &]], EndOfFile]]},
+        With[{p = wlProgramParts[#]}, If[p === None, None, p === next[#]]] & /@ {"(\\\n* 3)", "(* a *\\\n)", "f[(\\\n* 3 *)]", "a (\\\n* 3 *) b", "x (* a *\\\n) 3 *) y", "(\\\n* 3) *) + 1"}],
+    {None, None, True, True, True, True},
+    TestID -> "wl program: a continuation between the characters of a comment's mark"]
 VerificationTest[
     Developer`PackedArrayQ /@ WolframLanguageProgram["f[x_] := x^2\n\ng[1]"],
     {True, True, True},

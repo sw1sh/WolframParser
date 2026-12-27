@@ -12,7 +12,7 @@ RelatedGuides: [ParserZoo]
 
 ## Usage
 
-<code>[WolframLanguageProgram]()[*code*]</code> gives the program the compiled reader makes of the Wolfram Language source string *code*, <code>{*codes*, *prog*, *parts*}</code>: its character codes, the instructions of its statements, and its leaves with a row for each part [WolframLanguageHeldNext]() reads of it, where *code* reads whole with no line continuation and no syntax warning, and [None]() for any other *code*.
+<code>[WolframLanguageProgram]()[*code*]</code> gives the program the compiled reader makes of the Wolfram Language source string *code*, <code>{*codes*, *prog*, *parts*}</code>: its character codes, the instructions of its statements, and its leaves with a row for each part [WolframLanguageHeldNext]() reads of it, where *code* reads whole with no syntax warning, and [None]() for any other *code*.
 
 ## Details & Options
 
@@ -20,7 +20,7 @@ RelatedGuides: [ParserZoo]
 
 | Array | Value |
 |---|---|
-| *codes* | the character codes of *code* |
+| *codes* | the character codes of *code*, without its line continuations |
 | *prog* | `{0, n}`, then the *n* instructions of all the statements of *code*, three integers each: instruction *k* is <code>*prog*[[3 *k* ;; 3 *k* + 2]]</code> |
 | *parts* | `{0, m, r}`, then the kinds of the *m* leaves, their marks, their starts and their ends, *m* integers each, then a row of four for each of the *r* parts of *code* |
 
@@ -30,7 +30,8 @@ RelatedGuides: [ParserZoo]
 - Each statement built from its instructions over its leaves, as the reader's build pass builds it, is the part [WolframLanguageHeldNext]() gives, its names made in the [$Context]() and [$ContextPath]() of the moment it is built. The program makes no names: a leaf is its characters.
 - The instructions and the kinds of the leaves are those of the reader's build program, which the paclet's note `ReaderBuild.md` describes for a builder of its own, such as a kernel's.
 - The *codes* of the empty source are `{}`, a list Wolfram 15 does not pack.
-- A source with a line continuation, a source that does not read whole, and a source with a statement that gives a syntax warning, such as a comma that leaves a [Null]() or a string escape with no meaning, have no program; [WolframLanguageHeldNext]() reads them.
+- A line continuation outside strings, comments and file names, a `\` with its newline and the blanks after it, is taken out before *code* is read. The positions in *parts* are those in *codes*.
+- A source that does not read whole and a source with a statement that gives a syntax warning, such as a comma that leaves a [Null]() or a string escape with no meaning, have no program; [WolframLanguageHeldNext]() reads them.
 - Each call reads *code* anew, and nothing is kept for a call after it.
 
 ## Basic Examples
@@ -125,10 +126,20 @@ Names["*`programNewName"]
 
 ## Possible Issues
 
-A source with a line continuation has no program, though it reads:
+The codes of a source with a line continuation are those of the source without it:
 
 ```wl
-WolframLanguageProgram["a = 1 + \\\n 2"]
+FromCharacterCode[First[WolframLanguageProgram["a = 1 + \\\n 2"]]]
+```
+
+<!-- => a = 1 + 2 -->
+
+---
+
+A source that gives a syntax warning has no program, though it reads:
+
+```wl
+WolframLanguageProgram["f[1,]"]
 ```
 
 <!-- => None -->
@@ -136,7 +147,7 @@ WolframLanguageProgram["a = 1 + \\\n 2"]
 [WolframLanguageHeldNext]() reads it:
 
 ```wl
-WolframLanguageHeldNext["a = 1 + \\\n 2", 1]
+WolframLanguageHeldNext["f[1,]", 1]
 ```
 
-<!-- => {HoldComplete[a = 1 + 2], 13, <|"Warnings" -> {}|>} -->
+<!-- => {HoldComplete[f[1, Null]], 6, <|"Warnings" -> {{"com"}}|>} -->
