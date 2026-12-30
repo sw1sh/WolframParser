@@ -996,6 +996,8 @@ $wlLinearCases = {
     {"\\[Alpha]", HoldComplete["\[Alpha]"]},
     {"", HoldComplete[""]},
     {"\\*RowBox[{\"a\"}]", HoldComplete[RowBox[{"a"}]]},
+    {"\\*\nRowBox[{\"a\"}]", HoldComplete[RowBox[{"a"}]]},
+    {"\\*\t RowBox[{\"a\"}]", HoldComplete[RowBox[{"a"}]]},
     {"x\\_y\\%z", HoldComplete[SubsuperscriptBox["x", "y", "z"]]},
     {"x\\^y\\%z", HoldComplete[SubsuperscriptBox["x", "z", "y"]]},
     {"x\\^y\\%z\\_w\\^v", HoldComplete[SuperscriptBox[SubsuperscriptBox["x", SubscriptBox["z", "w"], "y"], "v"]]},

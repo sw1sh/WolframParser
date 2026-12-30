@@ -1102,9 +1102,11 @@ stringEnd[characters_List, from_Integer] :=
 	Min[Length[characters] + 1, 1 + Last @ NestWhile[stringScanStep, {characters, from + 1}, scanOnQ[#] && First[#][[Last[#]]] =!= "\"" &]]
 
 (* \* and the input after it, a string or a name and the brackets after it: the boxes it gives, held
-	where they are no string, and where the text goes on *)
+	where they are no string, and where the text goes on. Blanks and line breaks may come between
+	them, as a notebook's code saves a graphic, \!\(\* and GraphicsBox[...] on the next line
+	[WL 15.0.0]. *)
 linearStar::usage = "linearStar[characters, from] gives {the boxes of the input after a \\* from from on, where the text goes on}."
-linearStar[characters_List, start_Integer] := With[{from = start + LengthWhile[Drop[characters, start - 1], # === " " &]},
+linearStar[characters_List, start_Integer] := With[{from = start + LengthWhile[Drop[characters, start - 1], MemberQ[{" ", "\t", "\n", "\r"}, #] &]},
 	{end = starEnd[characters, from]},
 	starStop[characters, from, end];
 	{starBoxes[StringJoin[Take[characters, {from, end - 1}]]], end}
