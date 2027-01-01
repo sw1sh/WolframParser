@@ -93,7 +93,7 @@ StringPatternProgram[a_Association]["ClassCodes"] := Replace[a["Class"], {{test_
 StringPatternProgram[a_Association]["Properties"] := Append[Keys[a], "ClassCodes"]
 StringPatternProgram[a_Association][property_String] := Lookup[a, property, Missing["NotAvailable", property]]
 
-StringPatternProgram[pattern : Except[_Association]] := Block[{$merged = False, $declined = None}, With[{p = stringProgram[pattern]},
+StringPatternProgram[pattern : Except[_Association]] := Block[{$merged = False, $declined = None, $regexPrograms = <||>}, With[{p = stringProgram[pattern]},
 	StringPatternProgram[<|"Pattern" -> pattern, "Program" -> p, "Ways" -> If[$merged, Block[{$oneClass = False}, stringProgram[pattern]], p], "Regex" -> regexOf[pattern],
 		"RegexLike" -> (p =!= None && regexLikeQ[p]), "RegexFinds" -> (p =!= None && regexFindsQ[p]),
 		"Class" -> programClass[p], "Run" -> programRun[p], "IgnoredRestrictions" -> ignoredRestrictions[pattern],
@@ -218,7 +218,26 @@ program[NumberString] := builtIn[NumberString, program[StringExpression[
 ]]]
 program[anchorName : StartOfString | EndOfString | StartOfLine | EndOfLine | WordBoundary] := anchor[anchorName]
 (* a RegularExpression's program, made by the regex front end, which is read when one is first met *)
-program[RegularExpression[re_String]] := (regexFrontEnd[]; regular[regexProgram[re]])
+program[RegularExpression[re_String]] := (regexFrontEnd[]; regular[regexProgramOnce[re]])
+
+(* The making of a program reads a regex for the program and again for its POSIX regex: there its
+	program is kept by its text and $oneClass, which its alternatives read, with whether it merged a
+	class, which a second read records again. A regex with no program, and one read outside the
+	making of a program, is read each time. *)
+$regexPrograms = None
+regexProgramOnce[re_String] := If[! AssociationQ[$regexPrograms],
+	regexProgram[re],
+	Replace[Lookup[$regexPrograms, Key[{re, $oneClass}], None], {
+		{p_, merged_} :> (If[merged, $merged = True]; p),
+		None :> With[{before = $merged}, Module[{read, merged},
+			Block[{$merged = False}, read = Catch[{regexProgram[re]}, program]; merged = $merged];
+			$merged = before || merged;
+			If[read === None, Throw[None, program]];
+			$regexPrograms[{re, $oneClass}] = {First[read], merged};
+			First[read]
+		]]
+	}]
+]
 program[p_] := declined["a " <> ToString[Head[p], InputForm] <> " in a string pattern"]
 
 (* What has no program: a Throw of None, tagged program, what it is in $declined, which

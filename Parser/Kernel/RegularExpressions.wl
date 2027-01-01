@@ -122,8 +122,13 @@ regexSpacedPiece::usage = "regexSpacedPiece[] gives the next part of the regex a
 space after them."
 regexSpacedPiece[] := With[{piece = regexPiece[]}, regexSpace[]; piece]
 
-(* the characters of literals one after another are one literal *)
-regexSequence[parts_List] := With[{joined = SequenceReplace[parts, ls : {literal[_], literal[_] ..} :> literal[Catenate[First /@ ls]]]},
+(* the characters of literals one after another are one literal, the runs of literals found in one
+	pass over the parts *)
+regexSequence[parts_List] := With[{joined = Catenate[Replace[
+		Split[parts, MatchQ[#1, literal[_]] && MatchQ[#2, literal[_]] &],
+		run : {literal[_], literal[_] ..} :> {literal[Catenate[First /@ run]]},
+		{1}
+	]]},
 	Replace[joined, {{} -> literal[{}], {p_} :> p, ps_ :> sequence[ps]}]
 ]
 
