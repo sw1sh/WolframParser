@@ -60,6 +60,29 @@ VerificationTest[XMLRead["<a><b></a>"]["Position"], 11,
 VerificationTest[XMLRead["<a></b>"][[2, "MessageParameters"]], {"a", "b"},
     TestID -> "xml: an end tag that names another element"]
 
+(* === deep documents === *)
+VerificationTest[
+    With[{doc = XMLRead[StringRepeat["<r>", 257] <> "a<!--inner-->b" <> StringRepeat["</r>", 257]]},
+        {Count[doc, _XMLElement, Infinity], Cases[doc, XMLElement["r", {}, {a_String, XMLObject["Comment"][c_], b_String}] :> {a, c, b}, Infinity]}],
+    {257, {{"a", "inner", "b"}}}, TestID -> "xml: comments and text below 256 open tags"]
+VerificationTest[
+    Module[{hits = 0, doc},
+        doc = XMLRead["<a>&count;" <> StringRepeat["<r>", 80] <> StringRepeat["</r>", 80] <> "<last/></a>",
+            "Entities" -> <|"count" :> ToString[++hits]|>];
+        {hits, First[doc[[2, 3]]], Last[doc[[2, 3]]]}],
+    {1, "1", XMLElement["last", {}, {}]}, TestID -> "xml: read the entity before a deep child once and restore the parent"]
+VerificationTest[
+    With[{doc = XMLRead["<!--a-->" <> StringRepeat["<r>", 80] <> "<m a='p&#10;q'>l<z/>&amp;<![CDATA[<]]>x&#32;<?p rest?>r</m>" <>
+            StringRepeat["</r>", 80] <> " \n<?end?>"]},
+        {First[doc], Cases[doc, XMLElement["m", attrs_, children_] :> {attrs, children}, Infinity], Last[doc]}],
+    {{XMLObject["Comment"]["a"]}, {{{"a" -> "p\nq"}, {"l", XMLElement["z", {}, {}], "&<x ", XMLObject["ProcessingInstruction"]["p", "rest"], "r"}}},
+        {XMLObject["ProcessingInstruction"]["end", ""]}}, TestID -> "xml: content actions and epilog in a deep document"]
+VerificationTest[
+    With[{open = StringRepeat["<r>", 80], close = StringRepeat["</r>", 80]},
+        AllTrue[{open <> "<m></n>" <> close, open <> "<z x='1' x='2'/>" <> close, open <> "<z x='&#0;'/>" <> close,
+            open <> StringDrop[close, -4], open <> close <> "<more/>", open <> close <> "&#32;"}, FailureQ[XMLRead[#]] &]],
+    True, TestID -> "xml: validate nested tags, references and the single root"]
+
 (* === the grammar === *)
 VerificationTest[StringContainsQ[XMLEBNF, "<Element>"] && StringContainsQ[XMLEBNF, "%tokens"], True,
     TestID -> "xml: the grammar is the text of XML.ebnf"]

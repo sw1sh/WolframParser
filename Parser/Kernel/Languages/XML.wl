@@ -50,7 +50,10 @@ XMLGrammar[entities_Association] := Module[{parsers},
 		"PrimitiveOverrides" -> $xmlTokens,
 		"Actions" -> xmlActions[entities]
 	];
-	parsers["Document"]
+	(* Build a complete tree on an explicit stack. Trying Document first
+	   would exhaust the interpreter's nesting budget and replay actions
+	   on a deep input. Keep it for partial matches and error positions. *)
+	ParseChoice[ParseCondition[parsers["Events"], ListQ], parsers["Document"]]
 ]
 
 (* ::Section:: *)
@@ -82,10 +85,15 @@ xmlActions[entities_Association] := <|
 	"ExternalID" -> Function[Null, Replace[{##}, {{"SYSTEM", _, system_} :> {"System" -> system}, {"PUBLIC", _, public_, _, system_} :> {"Public" -> public, "System" -> system}}]],
 	"SystemLiteral" -> quoted,
 	"PubidLiteral" -> quoted,
-	"Element" -> Function[{open, name, attributes, space, rest}, element[name, Map[Last, attributes], rest]],
+	"TagHead" -> Function[{open, name, attributes, space}, {name, Map[Last, attributes]}],
+	"Element" -> Function[{tag, rest}, element[First[tag], Last[tag], rest]],
+	"Events" -> documentEvents,
+	"Open" -> Function[{tag, end}, If[end === "/>", element[First[tag], Last[tag], end], startTag[First[tag], Last[tag]]]],
+	"Close" -> endTag,
 	"ETag" -> Function[{open, name, space, close}, name],
 	"Attribute" -> Function[{name, eq, value}, name -> value],
-	"AttValue" -> Function[{open, parts, close}, StringJoin[Replace[parts, {reference[text_] :> text, text_String :> StringReplace[text, "\t" | "\n" | "\r" -> " "]}, {1}]]],
+	"AttValue" -> Function[{open, parts, close}, FirstCase[parts, _xmlError,
+		StringJoin[Replace[parts, {reference[text_] :> text, text_String :> StringReplace[text, "\t" | "\n" | "\r" -> " "]}, {1}]]]],
 	"Content" -> Function[Null, content[{##}]],
 	"CDSect" -> Function[{open, text, close}, reference[text]],
 	"EntityRef" -> Function[{open, name, close}, reference[entityText[entities, name]]],
@@ -122,6 +130,36 @@ element[name_String, attributes_List, rest_] := Which[
 
 (* ::Section:: *)
 (*The document*)
+
+(* The prolog has consumed leading Misc. Each open element has a bag
+   of immediate children. Closing it restores the parent's bag. Keep the
+   original diagnostic if the sequence does not describe one document. *)
+documentEvents[prolog_, events_List] := Module[{stack = {}, children = Internal`Bag[], tag, root = None, epilog = Internal`Bag[]},
+	Do[
+		Which[
+			root =!= None,
+				Which[
+					MatchQ[item, XMLObject["Comment" | "ProcessingInstruction"][___]], Internal`StuffBag[epilog, item],
+					!StringQ[item] || !StringMatchQ[item, (" " | "\t" | "\n" | "\r") ..], Return[None, Module]
+				],
+			MatchQ[item, _startTag],
+				stack = {item, children, stack};
+				children = Internal`Bag[],
+			MatchQ[item, _endTag],
+				If[stack === {}, Return[None, Module]];
+				tag = First[stack];
+				With[{node = element[tag[[1]], tag[[2]], {">", content[Internal`BagPart[children, All]], First[item]}]},
+					{children, stack} = Rest[stack];
+					If[stack === {}, root = node, Internal`StuffBag[children, node]]
+				],
+			stack =!= {}, Internal`StuffBag[children, item],
+			MatchQ[item, _XMLElement], root = item,
+			True, Return[None, Module]
+		],
+		{item, events}
+	];
+	If[root === None, None, {prolog, root, Internal`BagPart[epilog, All]}]
+]
 
 $xmlParsers = <||>
 xmlParser[entities_Association] := Lookup[$xmlParsers, Key[entities], $xmlParsers[entities] = XMLGrammar[entities]]
