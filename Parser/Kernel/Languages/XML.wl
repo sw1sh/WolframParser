@@ -139,23 +139,22 @@ element[name_String, attributes_List, rest_] := Which[
 rootReader[input_, pos_] := Module[
 	{event = xmlParsers[]["Event"], stack = {}, children = None, tag, cur = pos, match, item},
 	While[True,
-		match = Wolfram`Parser`Private`interpret[event, input, cur];
+		match = Wolfram`Parser`Private`interpret[If[stack === {}, xmlParsers[]["Open"], event], input, cur];
+		If[stack === {} && !MatchQ[match, Wolfram`Parser`Private`parseOk[_startTag, _]], Return[match, Module]];
 		If[!MatchQ[match, _Wolfram`Parser`Private`parseOk],
-			Return[Wolfram`Parser`Private`parseErr[cur, If[stack === {}, "<element>", "</"], Wolfram`Parser`Private`safeChar[input, cur]], Module]];
+			Return[Wolfram`Parser`Private`parseErr[cur, "</", Wolfram`Parser`Private`safeChar[input, cur]], Module]];
 		item = First[match];
 		Which[
 			MatchQ[item, _startTag],
 				stack = {item, children, stack};
 				children = Internal`Bag[],
-			MatchQ[item, _endTag] && stack =!= {},
+			MatchQ[item, _endTag],
 				tag = First[stack];
 				item = element[tag[[1]], tag[[2]], {">", content[Internal`BagPart[children, All]], First[item]}];
 				{children, stack} = Rest[stack];
 				If[stack === {}, Return[Wolfram`Parser`Private`parseOk[item, Last[match]], Module]];
 				Internal`StuffBag[children, item],
-			stack =!= {}, Internal`StuffBag[children, item],
-			MatchQ[item, _XMLElement | _xmlError], Return[match, Module],
-			True, Return[Wolfram`Parser`Private`parseErr[cur, "<element>", Wolfram`Parser`Private`safeChar[input, cur]], Module]
+			True, Internal`StuffBag[children, item]
 		];
 		cur = Last[match]
 	]

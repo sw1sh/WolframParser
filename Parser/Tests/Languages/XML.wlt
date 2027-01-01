@@ -84,6 +84,10 @@ VerificationTest[
     True, TestID -> "xml: validate nested tags, references and the single root"]
 
 (* === the boundary of the document === *)
+VerificationTest[FailureQ[ParsePartial[XMLGrammar[<||>], "&#0;<a/>"]], True,
+    TestID -> "xml: a character reference is not a root element"]
+VerificationTest[XMLRead["<a"]["Position"], 3,
+    TestID -> "xml: keep the position of the incomplete opening tag"]
 VerificationTest[
     Module[{n = 0, p},
         p = XMLGrammar[<|"e" :> ToString[++n]|>];
