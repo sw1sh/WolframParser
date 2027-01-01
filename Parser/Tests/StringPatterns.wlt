@@ -158,7 +158,7 @@ VerificationTest[
 ]
 
 VerificationTest[
-    {StringPatternProgram[RegularExpression["\\((?R)?\\)"]]["Program"], StringPatternProgram[f[x]]["RegexLike"], StringPatternMatches["ab", {StringPatternProgram[RegularExpression["(a)(?(1)b|c)"]]}, "Each"]},
+    {StringPatternProgram[RegularExpression["\\((?R)?\\)"]]["Program"], StringPatternProgram[f[x]]["RegexLike"], StringPatternMatches["ab", {StringPatternProgram[RegularExpression["(a)(?(?=b)b|c)"]]}, "Each"]},
     {None, False, None},
     TestID -> "string patterns: a pattern with a part that no program has"
 ]
