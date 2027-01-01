@@ -83,6 +83,31 @@ VerificationTest[
             open <> StringDrop[close, -4], open <> close <> "<more/>", open <> close <> "&#32;"}, FailureQ[XMLRead[#]] &]],
     True, TestID -> "xml: validate nested tags, references and the single root"]
 
+(* === the boundary of the document === *)
+VerificationTest[
+    Module[{n = 0, p},
+        p = XMLGrammar[<|"e" :> ToString[++n]|>];
+        {ParsePartial[p, "<a>&e;</a><b>&e;</b>"], n}],
+    {{{{}, XMLElement["a", {}, {"1"}], {}}, "<b>&e;</b>"}, 1},
+    TestID -> "xml: only the accepted document resolves its entities"]
+VerificationTest[
+    Catch[FailureQ[XMLRead["<a/>&e;", "Entities" -> <|"e" :> Throw[77]|>]]],
+    True, TestID -> "xml: leave a reference after the root alone"]
+VerificationTest[
+    Catch[FailureQ[XMLRead["<a>&e;</a>tail", "Entities" -> <|"e" :> Throw[77]|>]]],
+    True, TestID -> "xml: do not resolve references when the document is rejected"]
+VerificationTest[
+    Module[{n = 0},
+        XMLRead["<a x='&e;'>&e;&e;<b x='&e;'>&e;</b>&e;</a>", "Entities" -> <|"e" :> ToString[++n]|>]],
+    XMLObject["Document"][{}, XMLElement["a", {"x" -> "1"}, {"23", XMLElement["b", {"x" -> "4"}, {"5"}], "6"}], {}],
+    TestID -> "xml: delayed attributes and character data resolve in document order"]
+VerificationTest[
+    With[{d = StringRepeat["<r>", 257] <> StringRepeat["</r>", 257]},
+        With[{r = ParsePartial[XMLGrammar[<||>], d <> " \n<!--after--><?p?>  tail"]},
+            {Count[First[r], _XMLElement, Infinity], r[[1, 3]], Last[r]}]],
+    {257, {XMLObject["Comment"]["after"], XMLObject["ProcessingInstruction"]["p", ""]}, "tail"},
+    TestID -> "xml: a deep partial parse consumes exactly the root and trailing Misc"]
+
 (* === the grammar === *)
 VerificationTest[StringContainsQ[XMLEBNF, "<Element>"] && StringContainsQ[XMLEBNF, "%tokens"], True,
     TestID -> "xml: the grammar is the text of XML.ebnf"]

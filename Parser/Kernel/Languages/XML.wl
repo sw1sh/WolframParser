@@ -42,18 +42,17 @@ $xmlTokens := $xmlTokens = With[{trees = Wolfram`Parser`EBNFPrivate`declaredToke
 (* what is skipped between a rule's elements: no character *)
 $nothing = _ ? (False &)
 
-XMLGrammar[entities_Association] := Module[{parsers},
-	parsers = EBNFParse[XMLEBNF,
-		"Dialect" -> "Classic",
-		"ChoiceMode" -> "PEG",
-		"Whitespace" -> $nothing,
-		"PrimitiveOverrides" -> $xmlTokens,
-		"Actions" -> xmlActions[entities]
-	];
-	(* Build a complete tree on an explicit stack. Trying Document first
-	   would exhaust the interpreter's nesting budget and replay actions
-	   on a deep input. Keep it for partial matches and error positions. *)
-	ParseChoice[ParseCondition[parsers["Events"], ListQ], parsers["Document"]]
+XMLGrammar[entities_Association] := ParseAction[xmlParsers[]["Document"],
+	Function[{pre, root, post}, resolveEntities[{pre, root, post}, entities]]]
+
+(* Only the syntax is cached. An Entities option can have delayed values
+   and belongs to the caller, including a caller of ParsePartial. *)
+xmlParsers[] := xmlParsers[] = EBNFParse[XMLEBNF,
+	"Dialect" -> "Classic",
+	"ChoiceMode" -> "PEG",
+	"Whitespace" -> $nothing,
+	"PrimitiveOverrides" -> Append[$xmlTokens, "Element" -> ParserCombinator["XMLRoot", {}, <|"Code" -> rootReader|>]],
+	"Actions" -> xmlActions[]
 ]
 
 (* ::Section:: *)
@@ -65,8 +64,8 @@ malformed[template_String, args___] := xmlError[template, {args}]
 (* a reference's text, apart from the text written out, which an attribute value normalizes *)
 quoted[open_, text_, close_] := text
 
-xmlActions[entities_Association] := <|
-	"Document" -> Function[{prolog, element, misc}, {prolog, element, DeleteCases[misc, _String]}],
+xmlActions[] := <|
+	"Document" -> Function[{prolog, root, misc}, {prolog, root, DeleteCases[misc, _String]}],
 	"Prolog" -> Function[{declaration, misc, doctype},
 		DeleteCases[Flatten[{declaration, misc, Replace[doctype, _Missing -> {}]}], _String | _Missing]
 	],
@@ -86,23 +85,26 @@ xmlActions[entities_Association] := <|
 	"SystemLiteral" -> quoted,
 	"PubidLiteral" -> quoted,
 	"TagHead" -> Function[{open, name, attributes, space}, {name, Map[Last, attributes]}],
-	"Element" -> Function[{tag, rest}, element[First[tag], Last[tag], rest]],
-	"Events" -> documentEvents,
 	"Open" -> Function[{tag, end}, If[end === "/>", element[First[tag], Last[tag], end], startTag[First[tag], Last[tag]]]],
 	"Close" -> endTag,
 	"ETag" -> Function[{open, name, space, close}, name],
 	"Attribute" -> Function[{name, eq, value}, name -> value],
 	"AttValue" -> Function[{open, parts, close}, FirstCase[parts, _xmlError,
-		StringJoin[Replace[parts, {reference[text_] :> text, text_String :> StringReplace[text, "\t" | "\n" | "\r" -> " "]}, {1}]]]],
-	"Content" -> Function[Null, content[{##}]],
+		textRun[Replace[parts, {reference[text_] :> text, text_String :> StringReplace[text, "\t" | "\n" | "\r" -> " "]}, {1}]]]],
 	"CDSect" -> Function[{open, text, close}, reference[text]],
-	"EntityRef" -> Function[{open, name, close}, reference[entityText[entities, name]]],
+	"EntityRef" -> Function[{open, name, close}, reference[Lookup[$xmlEntities, name, entity[name]]]],
 	"CharRef" -> Function[{open, digits, close}, characterReference[If[open === "&#x", FromDigits[digits, 16], FromDigits[digits]]]]
 |>
 
 $xmlEntities = <|"lt" -> "<", "gt" -> ">", "amp" -> "&", "quot" -> "\"", "apos" -> "'"|>
 
-entityText[entities_Association, name_String] := Lookup[$xmlEntities, name, Lookup[entities, name, "\[EntityStart]" <> name <> "\[EntityEnd]"]]
+(* Coalesce adjacent text without looking up a user entity. Resolve
+   attribute and character data in document order after matching. *)
+textRun[parts_List] := If[MemberQ[parts, _entity], pendingText[parts], StringJoin[parts]]
+resolveEntities[doc_, entities_Association] := If[FreeQ[doc, _pendingText], doc,
+	doc /. pendingText[parts_List] :> StringJoin[Replace[parts,
+		entity[name_] :> Lookup[entities, name, "\[EntityStart]" <> name <> "\[EntityEnd]"], {1}]]
+]
 
 (* [2] Char: the characters a reference may name *)
 characterReference[code_Integer] := If[
@@ -113,7 +115,7 @@ characterReference[code_Integer] := If[
 
 (* an element's content: text next to text is one string, a reference's text among it *)
 content[items_List] := Map[
-	If[MatchQ[First[#], _String | _reference], StringJoin[Replace[#, reference[text_] :> text, {1}]], Splice[#]] &,
+	If[MatchQ[First[#], _String | _reference], textRun[Replace[#, reference[text_] :> text, {1}]], Splice[#]] &,
 	SplitBy[items, MatchQ[_String | _reference]]
 ]
 
@@ -131,42 +133,37 @@ element[name_String, attributes_List, rest_] := Which[
 (* ::Section:: *)
 (*The document*)
 
-(* The prolog has consumed leading Misc. Each open element has a bag
-   of immediate children. Closing it restores the parent's bag. Keep the
-   original diagnostic if the sequence does not describe one document. *)
-documentEvents[prolog_, events_List] := Module[{stack = {}, children = Internal`Bag[], tag, root = None, epilog = Internal`Bag[]},
-	Do[
+(* Consume a single element at the given parser position. Each open
+   tag holds a bag of its immediate children. On returning the root the
+   ordinary Misc parser takes over, leaving the next document untouched. *)
+rootReader[input_, pos_] := Module[
+	{event = xmlParsers[]["Event"], stack = {}, children = None, tag, cur = pos, match, item},
+	While[True,
+		match = Wolfram`Parser`Private`interpret[event, input, cur];
+		If[!MatchQ[match, _Wolfram`Parser`Private`parseOk],
+			Return[Wolfram`Parser`Private`parseErr[cur, If[stack === {}, "<element>", "</"], Wolfram`Parser`Private`safeChar[input, cur]], Module]];
+		item = First[match];
 		Which[
-			root =!= None,
-				Which[
-					MatchQ[item, XMLObject["Comment" | "ProcessingInstruction"][___]], Internal`StuffBag[epilog, item],
-					!StringQ[item] || !StringMatchQ[item, (" " | "\t" | "\n" | "\r") ..], Return[None, Module]
-				],
 			MatchQ[item, _startTag],
 				stack = {item, children, stack};
 				children = Internal`Bag[],
-			MatchQ[item, _endTag],
-				If[stack === {}, Return[None, Module]];
+			MatchQ[item, _endTag] && stack =!= {},
 				tag = First[stack];
-				With[{node = element[tag[[1]], tag[[2]], {">", content[Internal`BagPart[children, All]], First[item]}]},
-					{children, stack} = Rest[stack];
-					If[stack === {}, root = node, Internal`StuffBag[children, node]]
-				],
+				item = element[tag[[1]], tag[[2]], {">", content[Internal`BagPart[children, All]], First[item]}];
+				{children, stack} = Rest[stack];
+				If[stack === {}, Return[Wolfram`Parser`Private`parseOk[item, Last[match]], Module]];
+				Internal`StuffBag[children, item],
 			stack =!= {}, Internal`StuffBag[children, item],
-			MatchQ[item, _XMLElement], root = item,
-			True, Return[None, Module]
-		],
-		{item, events}
-	];
-	If[root === None, None, {prolog, root, Internal`BagPart[epilog, All]}]
+			MatchQ[item, _XMLElement | _xmlError], Return[match, Module],
+			True, Return[Wolfram`Parser`Private`parseErr[cur, "<element>", Wolfram`Parser`Private`safeChar[input, cur]], Module]
+		];
+		cur = Last[match]
+	]
 ]
-
-$xmlParsers = <||>
-xmlParser[entities_Association] := Lookup[$xmlParsers, Key[entities], $xmlParsers[entities] = XMLGrammar[entities]]
 
 Options[XMLRead] = {"Entities" -> <||>}
 
-XMLRead[text_String, OptionsPattern[]] := With[{r = Parse[xmlParser[OptionValue["Entities"]], text]},
+XMLRead[text_String, OptionsPattern[]] := With[{r = Parse[xmlParsers[]["Document"], text]},
 	Which[
 		FailureQ[r],
 			Failure["XMLRead", <|"MessageTemplate" -> "The text is not a well-formed XML document: `Message`",
@@ -175,7 +172,7 @@ XMLRead[text_String, OptionsPattern[]] := With[{r = Parse[xmlParser[OptionValue[
 			Replace[FirstCase[r, _xmlError, None, Infinity], xmlError[template_, args_] :>
 				Failure["XMLRead", <|"MessageTemplate" -> "The text is not a well-formed XML document: " <> template, "MessageParameters" -> args|>]],
 		True,
-			XMLObject["Document"] @@ r
+			XMLObject["Document"] @@ resolveEntities[r, OptionValue["Entities"]]
 	]
 ]
 

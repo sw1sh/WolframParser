@@ -16,6 +16,7 @@ RelatedGuides: [WolframParser]
 
 ## Details & Options
 
+- [ParsePartial]() consumes the root and trailing XML whitespace, comments and processing instructions. Entity values are read only for the matched document.
 - The value of the parser is <code>{*prolog*, *element*, *epilog*}</code>, the parts of the document [XMLRead]() gives.
 - [EBNFParse]() reads the grammar with `"Dialect" -> "Classic"` and `"ChoiceMode" -> "PEG"`, and skips nothing between a rule's elements, as the whitespace of XML is written out in the grammar.
 - The rules the grammar's `%tokens` lines name are compiled to regular expressions and bound as the grammar's primitives; the other rules are combinators, and their actions build the tree.

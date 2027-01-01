@@ -87,9 +87,8 @@
 <TagHead>       ::= "<" <Name> { <S> <Attribute> } [ <S> ]
 <ETag>          ::= "</" <Name> [ <S> ] ">"
 
-(* The same tags and content without recursion. The action closes elements
-   on a stack and checks that after the root only Misc follows. *)
-<Events>        ::= <Prolog> { <CharData> | <Open> | <Close> | <Reference> | <CDSect> | <PI> | <Comment> }
+(* One event of the iterative element reader. *)
+<Event>         ::= <CharData> | <Open> | <Close> | <Reference> | <CDSect> | <PI> | <Comment>
 <Open>          ::= <TagHead> ( "/>" | ">" )
 <Close>         ::= <ETag>
 
