@@ -77,7 +77,7 @@ Begin["`Private`"]
 										"NotWordBoundary", or of an Except "NotStartOfString",
 										"NotEndOfString", "NotStartOfLine" or "NotEndOfLine"
 	regular[p]                          p, the program of a RegularExpression, and its parts:
-										capture, captured, lookahead, lookbehind and atomic, as
+										capture, captured, ifCaptured, lookahead, lookbehind and atomic, as
 										RegularExpressions.wl makes them
 
 	A match runs the program from a position with a continuation, which gets the position after
@@ -368,6 +368,7 @@ nullableQ[tested[p_, _] | conditioned[p_, _, _]] := nullableQ[p]
 nullableQ[excluding[_, p_] | builtIn[_, p_]] := nullableQ[p]
 nullableQ[_anchor | _backreference] := True
 nullableQ[(regular | atomic)[p_] | capture[_, p_]] := nullableQ[p]
+nullableQ[ifCaptured[_, yes_, no_]] := nullableQ[yes] || nullableQ[no]
 nullableQ[_captured | _lookahead | _lookbehind] := True
 (* a call of a group may, as far as the call alone says *)
 nullableQ[_call] := True
@@ -686,6 +687,8 @@ calledGroups[p_] := calledGroups[p] = Association[Cases[p, c : capture[n_, _] :>
 	nothing; a lookaround's first way alone, the groups it set kept where it is positive; an atomic
 	part's first way alone *)
 matched[capture[n_, p_], z_subject, i_Integer, b_, k_] := matched[p, z, i, b, Function[{j, c}, k[j, Append[c, group[n] -> {i, j}]]]]
+matched[ifCaptured[n_, yes_, no_], z_subject, i_Integer, b_, k_] :=
+	matched[If[ListQ[Lookup[b, group[n]]], yes, no], z, i, b, k]
 matched[captured[n_, caseless_ : False], subject[codes_, len_, _], i_Integer, b_, k_] := With[{span = Lookup[b, group[n]]},
 	If[ListQ[span] && i + span[[2]] - span[[1]] <= len && sameText[Take[codes, {i + 1, i + span[[2]] - span[[1]]}], Take[codes, {span[[1]] + 1, span[[2]]}], caseless],
 		k[i + span[[2]] - span[[1]], b],
@@ -1076,6 +1079,15 @@ generate[anchor[name_]] := vmEmit[9, Replace[name, {StartOfString -> 1, EndOfStr
 ]
 generate[regular[p_]] := generate[p]
 generate[capture[n_, p_]] := With[{base = vmNameBase[group[n]]}, vmEmit[22, base]; generate[p]; vmEmit[11, base]]
+(* A test jumps to just one branch. Backtracking to the capture can change
+	the answer, but failure in the chosen branch never tries the other one. *)
+generate[ifCaptured[n_, yes_, no_]] := If[KeyExistsQ[$nameIndex, group[n]],
+	With[{test = vmEmit[26, vmNameBase[group[n]]]},
+		generate[yes];
+		With[{skip = vmEmit[6]}, vmOperand[test, 2, $pc]; generate[no]; vmOperand[skip, 1, $pc]]
+	],
+	generate[no]
+]
 generate[captured[n_]] := vmEmit[12, vmNameBase[group[n]]]
 generate[captured[n_, True]] := vmEmit[12, vmNameBase[group[n]], 0, 1, foldTable[]]
 
@@ -1104,6 +1116,7 @@ firstSpec[sequence[parts_List]] := With[{upTo = LengthWhile[parts, nullableQ] + 
 	If[upTo > Length[parts], None, With[{specs = firstSpec /@ Take[parts, upTo]}, If[MemberQ[specs, None], None, unionSpec[specs]]]]
 ]
 firstSpec[alternatives[parts_List]] := With[{fs = firstSpec /@ parts}, If[parts === {} || MemberQ[fs, None], None, unionSpec[fs]]]
+firstSpec[ifCaptured[_, yes_, no_]] := firstSpec[alternatives[{yes, no}]]
 firstSpec[repeat[p_, min_, _, _]] := If[min === 0, None, firstSpec[p]]
 firstSpec[(named | builtIn)[_, p_]] := firstSpec[p]
 firstSpec[tested[p_, _] | conditioned[p_, _, _] | excluding[_, p_]] := firstSpec[p]

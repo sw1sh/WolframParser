@@ -13,7 +13,7 @@ Begin["Wolfram`Parser`StringPatterns`Private`"]
 
 (* The program of a regex, or a Throw of None, tagged program, for a regex that Wolfram 15 does not
 	take or that has a part no program has: a call of the whole regex, a call that may come round to
-	its group again before a character, a conditional group, a branch reset, a verb, a
+	its group again before a character, a conditional other than a numbered group test, a branch reset, a verb, a
 	callout, \G, \K, \C, \X, a script of \p, a possessive repeat of a part that may match nothing,
 	whose ways Wolfram 15's matcher counts as it repeats, or a lookbehind of no fixed length. A
 	backreference in the group it refers to holds the group's text of the time round before, and
@@ -26,6 +26,7 @@ Begin["Wolfram`Parser`StringPatterns`Private`"]
 	captured[n]                   the text the nth group holds; no match where it holds none
 	captured[n, True]             that text in any case: each character one of the same
 									caseless set as the group's
+	ifCaptured[n, yes, no]        yes if the nth group holds a match, even an empty one, else no
 	lookahead[p, positive]        nothing, where p matches from here, or where it does not
 	lookbehind[{{len, p}, ...}, positive]
 									nothing, where one of the p, of len characters, ends here, or
@@ -69,6 +70,7 @@ callNullableQ[p_, empty_Association] := nullableQ[ReplaceAll[p, call[m_] :> If[T
 leftCalls[call[m_], empty_] := {m}
 leftCalls[sequence[parts_List], empty_] := Union @@ Map[leftCalls[#, empty] &, Take[parts, UpTo[LengthWhile[parts, callNullableQ[#, empty] &] + 1]]]
 leftCalls[alternatives[parts_List], empty_] := Union @@ Map[leftCalls[#, empty] &, parts]
+leftCalls[ifCaptured[_, yes_, no_], empty_] := Union[leftCalls[yes, empty], leftCalls[no, empty]]
 leftCalls[repeat[p_, ___] | capture[_, p_] | atomic[p_] | lookahead[p_, _], empty_] := leftCalls[p, empty]
 leftCalls[_, empty_] := {}
 
@@ -266,7 +268,7 @@ regexOptions[] := With[{c1 = regexPeek[], c2 = regexPeek[1]},
 		c1 === 38 || (c1 === 80 && c2 === 62) || (IntegerQ[c1] && 48 <= c1 <= 57) || (MemberQ[{43, 45}, c1] && IntegerQ[c2] && 48 <= c2 <= 57),
 			regexCall[41],
 		c1 === 40,
-			regexFails["a conditional group"],
+			regexConditional[],
 		c1 === 124,
 			regexFails["a branch reset"],
 		c1 === 67,
@@ -274,6 +276,18 @@ regexOptions[] := With[{c1 = regexPeek[], c2 = regexPeek[1]},
 		True,
 			regexOptionFlags[{$caseless, $multiline, $dotAll, $extended}, True]
 	]
+]
+
+(* (?(n)yes|no) or (?(n)yes). Read the branches separately, so a pair of
+	characters stays two choices and a third branch fails at the closing parenthesis.
+	As for a backreference, the group can be defined later in the regex. *)
+regexConditional[] := Module[{n},
+	$at++;
+	n = regexNumber[];
+	If[n === None || ! regexSkip[")"], regexFails["a conditional group"]];
+	If[n < 1, regexFails[]];
+	$referenced[n] = True;
+	regexClosed[With[{yes = regexBranch[]}, ifCaptured[n, yes, If[regexSkip["|"], regexBranch[], literal[{}]]]]]
 ]
 
 (* A call of a group, its text up to the code close: (?n), (?+n) of the nth group after, (?-n) of
@@ -329,6 +343,7 @@ fixedLength[literal[codes_]] := Length[codes]
 fixedLength[_characterClass] := 1
 fixedLength[sequence[parts_]] := With[{ls = fixedLength /@ parts}, If[MemberQ[ls, None], None, Total[ls]]]
 fixedLength[alternatives[parts_]] := With[{ls = Union[fixedLength /@ parts]}, If[MatchQ[ls, {_Integer}], First[ls], None]]
+fixedLength[ifCaptured[_, yes_, no_]] := fixedLength[alternatives[{yes, no}]]
 fixedLength[repeat[p_, n_Integer, n_Integer, _]] := Replace[fixedLength[p], len_Integer :> n len]
 fixedLength[(capture[_, p_]) | atomic[p_]] := fixedLength[p]
 fixedLength[_anchor | _lookahead | _lookbehind] := 0
@@ -556,8 +571,13 @@ regexPosix[] := Module[{negated, name},
 	$at++;
 	negated = regexSkip["^"];
 	name = regexName[{58}];
-	If[! regexSkip["]"] || ! MemberQ[{"alpha", "digit", "alnum", "upper", "lower", "space", "blank", "punct", "xdigit", "cntrl", "print", "graph", "word"}, name], regexFails[]];
-	With[{spec = If[$caseless && MemberQ[{"upper", "lower"}, name], {"Union", {{"Named", "regex [:upper:]"}, {"Named", "regex [:lower:]"}}}, {"Named", "regex [:" <> name <> ":]"}]},
+	If[! regexSkip["]"] || ! MemberQ[{"alpha", "digit", "alnum", "upper", "lower", "space", "blank", "punct", "xdigit", "cntrl", "print", "graph", "word", "ascii"}, name], regexFails[]];
+	With[{spec = Which[
+		(* Keep the range inside a class: (?i) folds literal ranges, but not [:ascii:]. *)
+		name === "ascii", {"Union", {{"Range", 0, 127}}},
+		$caseless && MemberQ[{"upper", "lower"}, name], {"Union", {{"Named", "regex [:upper:]"}, {"Named", "regex [:lower:]"}}},
+		True, {"Named", "regex [:" <> name <> ":]"}
+	]},
 		If[negated, {"Not", spec}, spec]
 	]
 ]

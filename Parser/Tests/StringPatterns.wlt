@@ -409,6 +409,39 @@ VerificationTest[
     TestID -> "string patterns: regular expressions matched as Wolfram 15 matches them, their groups and every way"
 ]
 
+(* The numbered condition tests participation, including a match of no characters.
+   A failed branch can backtrack past the capture and test it again. *)
+VerificationTest[
+    Select[{{"ab ac b c", "(a)?(?(1)b|c)", 1}, {"abz az z", "(a)?(?(1)b)z", 1}, {"ac", "^(a)?(?(1)b|ac)$", 1},
+        {"ac", "^(a)(?(1)b|c)$", 1}, {"ab ac", "()a(?(1)b|c)", 1}, {"aa bb b", "(?(1)a|b)(b)", 1},
+        {"ab c x", "(a)?(?(1)(b)|(x))", 3}, {"abc ad bc c", "(a)?(b)?(?(1)(?(2)c|d)|c)", 2},
+        {"ab c", "(?=(a)?)(?(1)ab|c)", 1}, {"aba bab", "((?(1)b|a))+", 1},
+        {"abx cx", "(a)?(b|c)(?<=(?(1)b|c))x", 2}, {"ab c", "(a)?(?(1)b|)", 1},
+        {"+12 123 12", "([+])?(?(1)\\d{2}|\\d{3})", 1}},
+        Function[c, With[{p = StringPatternProgram[RegularExpression[c[[2]]]], s = c[[1]]},
+            regexAnswers[s, c[[2]]] =!= nativeAnswers @@ c ||
+                StringPatternMatches[s, p, "Each"] =!= StringPatternMatches[s, p, "Each", Method -> "Interpreter"]]]],
+    {},
+    TestID -> "string patterns: numbered conditionals, the branch, captures, and every way as in StringCases"
+]
+
+VerificationTest[
+    {StringPatternMatcher[{StringPatternProgram[RegularExpression["(a)?(?(1)b|c)"]]}, "Each"]["Method"],
+     StringPatternProgram[RegularExpression["(a)?(?(1)b|c)"]]["Regex"],
+     Map[StringPatternProgram[RegularExpression[#]]["Program"] &, {"(?(1)a|b)", "(a)(?(0)b)", "(a)(?(1)b|c|d)", "(a)(?(1)b", "((?(1)a|(?1)))"}]},
+    {"Typed", None, {None, None, None, None, None}},
+    TestID -> "string patterns: conditional jump in the typed matcher, invalid and recursive conditions declined"
+]
+
+VerificationTest[
+    With[{s = FromCharacterCode[{0, 9, 10, 32, 33, 48, 65, 95, 97, 127, 128, 233, 383, 8490, 128512}]},
+        Select[Join[{"[[:ascii:]]+", "(?i)[[:ascii:]]+", "(?i)[[:^ascii:]]+", "[^[:^ascii:]]+", "[[:^ascii:]A]+"},
+            ("[[:^" <> # <> ":]]+" & /@ {"ascii", "alpha", "digit", "alnum", "upper", "lower", "space", "blank", "punct", "xdigit", "cntrl", "print", "graph", "word"})],
+            Function[re, engineCases[s, RegularExpression[re]] =!= StringCases[s, RegularExpression[re]]]]],
+    {},
+    TestID -> "string patterns: ASCII and the negated POSIX classes from NUL to beyond the BMP"
+]
+
 (* a backreference of any case in a caseless regex, and in its own group the group's text of the
    time round before, none the first time, the group atomic; what a program declines, by name *)
 VerificationTest[
@@ -420,7 +453,7 @@ VerificationTest[
     TestID -> "string patterns: a backreference of any case in a caseless regex, and in its own group the time round before"
 ]
 VerificationTest[
-    StringPatternProgram[#]["Declined"] & /@ {RegularExpression["\\((?R)?\\)"], RegularExpression["(?(1)a|b)"], RegularExpression["(?|a)"], RegularExpression["(*FAIL)"],
+    StringPatternProgram[#]["Declined"] & /@ {RegularExpression["\\((?R)?\\)"], RegularExpression["(?(?=a)a|b)"], RegularExpression["(?|a)"], RegularExpression["(*FAIL)"],
         RegularExpression["\\Ga"], RegularExpression["(?<=a+)b"], RegularExpression["(a?)++"], RegularExpression["\\p{Greek}"], RegularExpression["a{2,1}"],
         RegularExpression["(?i)(a)\\1"], "a" ~~ DigitCharacter},
     {"a call of the whole regex, which Wolfram 15 takes with what it puts around the regex", "a conditional group", "a branch reset", "a verb", "\\G", "a lookbehind of no fixed length", "a possessive repeat of a part that may match nothing",

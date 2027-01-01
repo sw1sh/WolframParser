@@ -32,6 +32,7 @@ Begin["Wolfram`Parser`StringPatterns`Private`"]
 	13 REPSTART e   14 LOOP e          15 ITER e         16 ITEREND e      17 DONE e
 	18 EXCL k       19 TSTART reg      20 TEND reg k     21 COND index     22 GOPEN group
 	23 AOPEN kind reg len past          24 ACLOSE reg      25 BREFREP group min past
+	26 IFUNSET group target
 	A name is three registers from its base, start, end and where it opened, -1 unbound and -2
 	unbound the first time round a repeat; a repeat's entry e in the pool {count register, min,
 	max, greedy, loop, iteration, done, exit, poison list, its length, 1 if its pattern has a name},
@@ -48,7 +49,8 @@ Begin["Wolfram`Parser`StringPatterns`Private`"]
 	{4, past, sp, trail, kind, 0}, and keeps the depth below it in its register: ACLOSE cuts the
 	choices back to it, and the matcher's failing back to it is the part's having no way, which a
 	negative assertion takes for holding. BREFREP passes over a repeat of a backreference to a group
-	that holds nothing, or none where the repeat may be none. The declarations are made the first time they are asked for: their types
+	that holds nothing, or none where the repeat may be none. IFUNSET jumps only where the group
+	has no match, an empty match counting as a match. The declarations are made the first time they are asked for: their types
 	load the compiler. *)
 (* Whether the code cc is of the class cls of the classes, 1 or 0, the typed function each test of a
 	class calls: below 128 a bit of the class's four words, the bit a word's and a mask's, as Compile
@@ -397,6 +399,7 @@ $vmDeclaration := $vmDeclaration = FunctionDeclaration[vmRun,
 										True,
 											pc++
 									],
+								op == 26, pc = If[regs[[a + 1]] < 0, b, pc + 1],
 								True, fail = 1
 							]
 						];
